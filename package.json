@@ -1,7 +1,7 @@
 {
   "name": "noqtat-dam-backend",
-  "version": "1.0.0",
-  "description": "Blood donation app backend (Node.js, Express, PostgreSQL)",
+  "version": "2.0.0",
+  "description": "Blood donation app backend (Node.js, Express, PostgreSQL), aligned with the Flutter app noqtat-dam-frontend",
   "main": "server.js",
   "scripts": {
     "start": "node --env-file=.env server.js",

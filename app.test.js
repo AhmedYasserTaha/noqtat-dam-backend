@@ -1,4 +1,5 @@
 process.env.JWT_SECRET = 'test-secret';
+process.env.NODE_ENV = 'test';
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -6,121 +7,255 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { newDb } = require('pg-mem');
 const { createApp } = require('./app');
+const { normalizePhone } = require('./auth');
 
 async function start() {
   const db = newDb();
   db.public.none(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
   const { Pool } = db.adapters.createPg();
-  const pool = new Pool();
-  const app = createApp(pool);
+  const app = createApp(new Pool(), { authRateMax: 1000 });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
-  return { server, base: 'http://127.0.0.1:' + server.address().port };
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = (method) => (p, body, token) =>
+    fetch(base + p, {
+      method,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  return { server, get: call('GET'), post: call('POST'), patch: call('PATCH'), del: call('DELETE') };
 }
 
-function post(base, path, body, token) {
-  return fetch(base + path, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: 'Bearer ' + token } : {}),
-    },
-    body: JSON.stringify(body),
-  });
+const MANSOURA = { governorateId: 'EG13', districtId: null };
+
+async function firstDistrict(api, gov) {
+  const r = await api.get('/locations/governorates/' + gov + '/districts');
+  return (await r.json())[0].id;
 }
 
-async function makeUser(base) {
-  const res = await post(base, '/auth/register', {
-    name: 'Ahmed', email: 'ahmed@example.com', password: 'secret123', blood_group: 'O+', city: 'Cairo',
+async function makeUser(api, phone, extra = {}) {
+  const res = await api.post('/auth/register', {
+    name: 'Ahmed', phone, password: 'secret123', bloodType: 'O+', ...extra,
   });
   assert.equal(res.status, 201);
   return res.json();
 }
 
-test('auth: register, login, profile', async (t) => {
-  const { server, base } = await start();
-  t.after(() => server.close());
+function requestBody(districtId, over = {}) {
+  return {
+    bloodType: 'B-', bagsNeeded: 2, hospitalName: 'مستشفى الجامعة', governorateId: 'EG13', districtId,
+    urgency: 'critical', contactPhone: '010 9999 8888', notes: 'محتاجين بسرعة', ...over,
+  };
+}
 
-  const { token, user } = await makeUser(base);
-  assert.ok(token);
-  assert.equal(user.email, 'ahmed@example.com');
-  assert.equal(user.password_hash, undefined);
-
-  const shortPw = await post(base, '/auth/register', { name: 'X', email: 'x@x.com', password: '123', blood_group: 'A+' });
-  assert.equal(shortPw.status, 400);
-
-  const badGroup = await post(base, '/auth/register', { name: 'Y', email: 'y@y.com', password: 'secret123', blood_group: 'ZZ' });
-  assert.equal(badGroup.status, 400);
-
-  const dup = await post(base, '/auth/register', { name: 'B', email: 'ahmed@example.com', password: 'secret123', blood_group: 'A+' });
-  assert.equal(dup.status, 409);
-
-  const badLogin = await post(base, '/auth/login', { email: 'ahmed@example.com', password: 'nope1234' });
-  assert.equal(badLogin.status, 401);
-
-  const login = await post(base, '/auth/login', { email: 'ahmed@example.com', password: 'secret123' });
-  assert.equal(login.status, 200);
-  const loginBody = await login.json();
-  assert.ok(loginBody.token);
-
-  const me = await fetch(base + '/me', { headers: { authorization: 'Bearer ' + token } });
-  assert.equal(me.status, 200);
-  assert.equal((await me.json()).blood_group, 'O+');
-
-  const noToken = await fetch(base + '/me');
-  assert.equal(noToken.status, 401);
-
-  const badToken = await fetch(base + '/me', { headers: { authorization: 'Bearer garbage' } });
-  assert.equal(badToken.status, 401);
-
-  const upd = await fetch(base + '/me', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-    body: JSON.stringify({ city: 'Mansoura' }),
-  });
-  assert.equal(upd.status, 200);
-  const updated = await upd.json();
-  assert.equal(updated.city, 'Mansoura');
-  assert.equal(updated.blood_group, 'O+');
+test('phone normalization', () => {
+  assert.equal(normalizePhone('010 1234 5678'), '01012345678');
+  assert.equal(normalizePhone('+20 10 1234 5678'), '01012345678');
+  assert.equal(normalizePhone('٠١٠١٢٣٤٥٦٧٨'), '01012345678');
+  assert.equal(normalizePhone('0131234567'), null);
+  assert.equal(normalizePhone('abc'), null);
 });
 
-test('requests and posts need auth and use token identity', async (t) => {
-  const { server, base } = await start();
-  t.after(() => server.close());
+test('auth: register with phone, login, duplicate, validation', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const { token, user } = await makeUser(api, '010 1234 5678');
+  assert.ok(token);
+  assert.equal(user.phone, '01012345678');
+  assert.equal(user.password_hash, undefined);
 
-  const { token, user } = await makeUser(base);
+  assert.equal((await api.post('/auth/register', { name: 'X', phone: '01012345678', password: 'secret123', bloodType: 'A+' })).status, 409);
+  assert.equal((await api.post('/auth/register', { name: 'X', phone: '123', password: 'secret123', bloodType: 'A+' })).status, 400);
+  assert.equal((await api.post('/auth/register', { name: 'X', phone: '01112345678', password: 'short', bloodType: 'A+' })).status, 400);
+  assert.equal((await api.post('/auth/register', { name: 'X', phone: '01112345678', password: 'secret123', bloodType: 'Z' })).status, 400);
 
-  const noAuth = await post(base, '/requests', { blood_group_needed: 'A+', city: 'Cairo' });
-  assert.equal(noAuth.status, 401);
+  const login = await api.post('/auth/login', { phone: '+201012345678', password: 'secret123' });
+  assert.equal(login.status, 200);
+  assert.equal((await api.post('/auth/login', { phone: '01012345678', password: 'nope-nope' })).status, 401);
+  assert.equal((await api.get('/me')).status, 401);
+  assert.equal((await api.get('/me', undefined, token)).status, 200);
+});
 
-  // even if the body tries to spoof another user_id, the token wins
-  const created = await post(base, '/requests', { user_id: 999, blood_group_needed: 'A+', city: 'Cairo', notes: 'urgent' }, token);
+test('forgot/reset password', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  await makeUser(api, '01012345678');
+  const unknown = await (await api.post('/auth/forgot-password', { phone: '01199999999' })).json();
+  assert.deepEqual(unknown, { ok: true });
+  const { devCode } = await (await api.post('/auth/forgot-password', { phone: '01012345678' })).json();
+  assert.match(devCode, /^\d{6}$/);
+  const wrong = devCode === '000000' ? '111111' : '000000';
+  assert.equal((await api.post('/auth/reset-password', { phone: '01012345678', code: wrong, newPassword: 'newsecret1' })).status, 400);
+  assert.equal((await api.post('/auth/reset-password', { phone: '01012345678', code: devCode, newPassword: 'newsecret1' })).status, 200);
+  assert.equal((await api.post('/auth/reset-password', { phone: '01012345678', code: devCode, newPassword: 'another123' })).status, 400);
+  assert.equal((await api.post('/auth/login', { phone: '01012345678', password: 'newsecret1' })).status, 200);
+  assert.equal((await api.post('/auth/login', { phone: '01012345678', password: 'secret123' })).status, 401);
+});
+
+test('locations and profile (complete profile, toggles)', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const govs = await (await api.get('/locations/governorates')).json();
+  assert.equal(govs.length, 27);
+  const d = await firstDistrict(api, 'EG13');
+  const { token } = await makeUser(api, '01012345678');
+
+  const bad = await api.patch('/me', { governorateId: 'EG02', districtId: d }, token);
+  assert.equal(bad.status, 400);
+  const ok = await api.patch('/me', { governorateId: 'EG13', districtId: d, isAvailable: false, notificationsEnabled: false, name: 'أحمد', phone: '011 2222 3333' }, token);
+  assert.equal(ok.status, 200);
+  const me = await ok.json();
+  assert.equal(me.name, 'أحمد');
+  assert.equal(me.phone, '01122223333');
+  assert.equal(me.isAvailable, false);
+  assert.equal(me.governorate.en, 'Sharkia');
+  assert.equal((await api.patch('/me', {}, token)).status, 400);
+  assert.equal((await api.patch('/me', { lastDonationAt: new Date(Date.now() + 86400000).toISOString() }, token)).status, 400);
+  const withLast = await (await api.patch('/me', { lastDonationAt: '2026-08-01T00:00:00Z' }, token)).json();
+  assert.ok(withLast.nextEligibleAt.startsWith('2026-10-30'));
+
+  assert.equal((await api.post('/me/change-password', { currentPassword: 'bad', newPassword: 'newsecret1' }, token)).status, 401);
+  assert.equal((await api.post('/me/change-password', { currentPassword: 'secret123', newPassword: 'newsecret1' }, token)).status, 200);
+});
+
+test('blood requests: create, validation, feed filters, contact privacy', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678', { bloodType: 'O-', governorateId: 'EG13', districtId: d });
+
+  assert.equal((await api.post('/requests', requestBody(d, { bagsNeeded: 0 }), a.token)).status, 400);
+  assert.equal((await api.post('/requests', requestBody(d, { urgency: 'x' }), a.token)).status, 400);
+  assert.equal((await api.post('/requests', requestBody(d, { urgency: 'scheduled' }), a.token)).status, 400);
+  assert.equal((await api.post('/requests', requestBody(d, { contactPhone: '12' }), a.token)).status, 400);
+  assert.equal((await api.post('/requests', requestBody(d, { deadline: '2020-01-01T00:00:00Z' }), a.token)).status, 400);
+  assert.equal((await api.post('/requests', requestBody('EG0299'), a.token)).status, 400);
+
+  const created = await api.post('/requests', requestBody(d), a.token);
   assert.equal(created.status, 201);
-  const createdBody = await created.json();
-  assert.equal(createdBody.user_id, user.id);
+  const req1 = await created.json();
+  assert.equal(req1.status, 'open');
+  assert.equal(req1.isMine, true);
+  assert.equal(req1.contactPhone, '01099998888');
+  const later = new Date(Date.now() + 86400000 * 2).toISOString();
+  await api.post('/requests', requestBody(d, { bloodType: 'A+', urgency: 'scheduled', deadline: later }), a.token);
 
-  const badGroup = await post(base, '/requests', { blood_group_needed: 'XX', city: 'Cairo' }, token);
-  assert.equal(badGroup.status, 400);
+  // b (O-) يشوف الاتنين كلهم، والرقم مخفي
+  const feed = await (await api.get('/requests', undefined, b.token)).json();
+  assert.equal(feed.items.length, 2);
+  assert.equal(feed.items[0].urgency, 'critical');
+  assert.equal(feed.items[0].contactPhone, null);
+  assert.equal(feed.items[0].contactVisible, false);
 
-  const list = await fetch(base + '/requests?blood_group=A%2B', { headers: { authorization: 'Bearer ' + token } });
-  const rows = await list.json();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].posted_by, 'Ahmed');
+  const urgent = await (await api.get('/requests?filter=urgent', undefined, b.token)).json();
+  assert.equal(urgent.items.length, 1);
+  const nearby = await (await api.get('/requests?filter=nearby', undefined, b.token)).json();
+  assert.equal(nearby.items.length, 2);
+  assert.equal((await api.get('/requests?filter=nearby', undefined, a.token)).status, 400);
+  // a فصيلته O+ : يتبرع لـ A+ بس، مش لـ B-
+  const mine = await (await api.get('/requests?filter=my_blood', undefined, a.token)).json();
+  assert.equal(mine.items.length, 1);
+  assert.equal(mine.items[0].bloodType, 'A+');
+  const byType = await (await api.get('/requests?bloodType=A%2B', undefined, b.token)).json();
+  assert.equal(byType.items.length, 1);
 
-  const other = await fetch(base + '/requests?blood_group=B-', { headers: { authorization: 'Bearer ' + token } });
-  assert.equal((await other.json()).length, 0);
+  const home = await (await api.get('/home', undefined, b.token)).json();
+  assert.equal(home.closestUrgentRequest.id, req1.id);
+  assert.equal(home.readiness.eligibleNow, true);
+  assert.equal(home.requests.length, 2);
+});
 
-  const noAuthList = await fetch(base + '/requests');
-  assert.equal(noAuthList.status, 401);
+test('pledge flow: contact unlock, donated, fulfilled, history', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const d = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678');
+  const d1 = await makeUser(api, '01112345678', { bloodType: 'O-' });
+  const d2 = await makeUser(api, '01212345678', { bloodType: 'B-' });
+  const r = await (await api.post('/requests', requestBody(d, { bagsNeeded: 2 }), author.token)).json();
 
-  const p = await post(base, '/posts', { title: 'tip', body: 'drink water before donating' }, token);
-  assert.equal(p.status, 201);
+  assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, author.token)).status, 403);
+  const p1 = await api.post('/requests/' + r.id + '/pledge', {}, d1.token);
+  assert.equal(p1.status, 201);
+  const view = await p1.json();
+  assert.equal(view.contactPhone, '01099998888');
+  assert.equal(view.myPledgeStatus, 'on_the_way');
+  assert.equal(view.onTheWayCount, 1);
+  assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d1.token)).status, 409);
 
-  const home = await fetch(base + '/home', { headers: { authorization: 'Bearer ' + token } });
-  assert.equal(home.status, 200);
-  const homeBody = await home.json();
-  assert.equal(homeBody.requests.length, 1);
-  assert.equal(homeBody.posts.length, 1);
-  assert.equal(homeBody.requests[0].blood_group_needed, 'A+');
-  assert.equal(homeBody.posts[0].title, 'tip');
+  // d1 يلغي ويرجع
+  assert.equal((await api.patch('/requests/' + r.id + '/pledge', { status: 'cancelled' }, d1.token)).status, 200);
+  assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d1.token)).status, 201);
+  assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d2.token)).status, 201);
+
+  const list = await (await api.get('/requests/' + r.id + '/pledges', undefined, author.token)).json();
+  assert.equal(list.length, 2);
+  assert.equal((await api.get('/requests/' + r.id + '/pledges', undefined, d1.token)).status, 403);
+
+  const done1 = await (await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d1.token)).json();
+  assert.equal(done1.bagsCollected, 1);
+  assert.equal(done1.status, 'open');
+  assert.equal((await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d1.token)).status, 409);
+  const done2 = await (await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d2.token)).json();
+  assert.equal(done2.bagsCollected, 2);
+  assert.equal(done2.status, 'fulfilled');
+
+  const me = await (await api.get('/me', undefined, d1.token)).json();
+  assert.equal(me.donationsCount, 1);
+  assert.ok(me.lastDonationAt);
+  const hist = await (await api.get('/me/donations', undefined, d1.token)).json();
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].hospitalName, 'مستشفى الجامعة');
+
+  const tabs = await Promise.all(['active', 'completed', 'cancelled'].map(async (tab) =>
+    (await (await api.get('/requests/mine?tab=' + tab, undefined, author.token)).json()).items.length));
+  assert.deepEqual(tabs, [0, 1, 0]);
+  assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d1.token)).status, 409);
+});
+
+test('author: edit, cancel, delete; others blocked', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678');
+  const r = await (await api.post('/requests', requestBody(d), a.token)).json();
+
+  assert.equal((await api.patch('/requests/' + r.id, { notes: 'x' }, b.token)).status, 403);
+  const edited = await (await api.patch('/requests/' + r.id, { bagsNeeded: 4, notes: 'تعديل' }, a.token)).json();
+  assert.equal(edited.bagsNeeded, 4);
+  assert.equal(edited.notes, 'تعديل');
+  await api.post('/requests/' + r.id + '/pledge', {}, b.token);
+  const cancelled = await (await api.patch('/requests/' + r.id, { status: 'cancelled' }, a.token)).json();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal((await api.patch('/requests/' + r.id, { notes: 'y' }, a.token)).status, 409);
+  const cancelTab = await (await api.get('/requests/mine?tab=cancelled', undefined, a.token)).json();
+  assert.equal(cancelTab.items.length, 1);
+  assert.equal((await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, b.token)).status, 409);
+  assert.equal((await api.del('/requests/' + r.id, undefined, b.token)).status, 403);
+  assert.equal((await api.del('/requests/' + r.id, undefined, a.token)).status, 200);
+  assert.equal((await api.get('/requests/' + r.id, undefined, a.token)).status, 404);
+  assert.equal((await api.get('/requests/abc', undefined, a.token)).status, 404);
+});
+
+test('community posts and account deletion', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678');
+  assert.equal((await api.post('/posts', { text: '' }, a.token)).status, 400);
+  const p = await (await api.post('/posts', { text: 'تبرعت النهارده والحمد لله' }, a.token)).json();
+  assert.equal(p.authorName, 'Ahmed');
+  const list = await (await api.get('/posts', undefined, b.token)).json();
+  assert.equal(list.items.length, 1);
+  assert.equal((await api.del('/posts/' + p.id, undefined, b.token)).status, 403);
+
+  const r = await (await api.post('/requests', requestBody(d), a.token)).json();
+  await api.post('/requests/' + r.id + '/pledge', {}, b.token);
+  assert.equal((await api.del('/me', undefined, a.token)).status, 200);
+  assert.equal((await api.get('/me', undefined, a.token)).status, 401);
+  assert.equal((await (await api.get('/requests', undefined, b.token)).json()).items.length, 0);
+  assert.equal((await (await api.get('/posts', undefined, b.token)).json()).items.length, 0);
 });
