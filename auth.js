@@ -14,8 +14,8 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), candidate);
 }
 
-function signToken(userId) {
-  return jwt.sign({ sub: String(userId) }, process.env.JWT_SECRET, { expiresIn: '30d' });
+function signToken(userId, version = 0) {
+  return jwt.sign({ sub: String(userId), ver: version }, process.env.JWT_SECRET, { expiresIn: '30d' });
 }
 
 // رقم موبايل مصري: 010 1234 5678 / +20 10 1234 5678 / 0020...  -> 01012345678
@@ -46,6 +46,7 @@ function authRequired(pool) {
       const result = await pool.query('SELECT * FROM users WHERE id = $1', [payload.sub]);
       const user = result.rows[0];
       if (!user) return res.status(401).json({ error: 'unknown user' });
+      if (payload.ver !== user.token_version) return res.status(401).json({ error: 'session expired' });
       req.user = user;
       next();
     } catch (err) {
@@ -59,7 +60,8 @@ function rateLimit({ windowMs, max }) {
   const hits = new Map();
   return (req, res, next) => {
     const now = Date.now();
-    const key = req.ip + '|' + (req.body && req.body.phone ? String(req.body.phone) : '');
+    for (const [key, times] of hits) if (now - times[times.length - 1] >= windowMs) hits.delete(key);
+    const key = req.ip;
     const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
     if (recent.length >= max) return res.status(429).json({ error: 'too many attempts, try later' });
     recent.push(now);

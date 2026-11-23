@@ -84,6 +84,21 @@ function createApp(pool, options = {}) {
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 });
   const q = (sql, params) => pool.query(sql, params);
 
+  async function transaction(work) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work((sql, params) => client.query(sql, params));
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async function decorate(rows, viewerId) {
     const ids = rows.map((r) => r.id);
     const counts = {};
@@ -125,7 +140,7 @@ function createApp(pool, options = {}) {
         'INSERT INTO users (name, phone, password_hash, blood_type, governorate_id, district_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
         [name.trim(), normalized, hashPassword(password), bloodType, governorateId, districtId]
       );
-      res.status(201).json({ token: signToken(r.rows[0].id), user: publicUser(r.rows[0]) });
+      res.status(201).json({ token: signToken(r.rows[0].id, r.rows[0].token_version), user: publicUser(r.rows[0]) });
     } catch (err) {
       if (err.code === '23505') return res.status(409).json({ error: 'phone already registered' });
       throw err;
@@ -141,7 +156,7 @@ function createApp(pool, options = {}) {
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'wrong phone or password' });
     }
-    res.json({ token: signToken(user.id), user: publicUser(user) });
+    res.json({ token: signToken(user.id, user.token_version), user: publicUser(user) });
   });
 
   const hashCode = (code) =>
@@ -188,8 +203,15 @@ function createApp(pool, options = {}) {
       await q('UPDATE password_resets SET attempts = attempts + 1 WHERE id = $1', [reset.id]);
       return fail();
     }
-    await q('UPDATE password_resets SET used = true WHERE id = $1', [reset.id]);
-    await q('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPassword(newPassword), u.rows[0].id]);
+    const passwordHash = hashPassword(newPassword);
+    const changed = await transaction(async (query) => {
+      const claimed = await query('UPDATE password_resets SET used = true WHERE id = $1 AND used = false AND attempts < 5 AND expires_at > $2 RETURNING id', [reset.id, new Date()]);
+      if (!claimed.rows.length) return false;
+      await query('UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2', [passwordHash, u.rows[0].id]);
+      await query('UPDATE password_resets SET used = true WHERE user_id = $1', [u.rows[0].id]);
+      return true;
+    });
+    if (!changed) return fail();
     res.json({ ok: true });
   });
 
@@ -264,7 +286,13 @@ function createApp(pool, options = {}) {
       return res.status(401).json({ error: 'wrong current password' });
     }
     if (typeof newPassword !== 'string' || newPassword.length < 8) return bad(res, 'password must be at least 8 characters');
-    await q('UPDATE users SET password_hash = $1 WHERE id = $2', [hashPassword(newPassword), req.user.id]);
+    const changed = await transaction(async (query) => {
+      const result = await query('UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2 AND token_version = $3 RETURNING id', [hashPassword(newPassword), req.user.id, req.user.token_version]);
+      if (!result.rows.length) return false;
+      await query('UPDATE password_resets SET used = true WHERE user_id = $1', [req.user.id]);
+      return true;
+    });
+    if (!changed) return res.status(401).json({ error: 'session expired' });
     res.json({ ok: true });
   });
 
@@ -289,11 +317,13 @@ function createApp(pool, options = {}) {
   // حذف الحساب: بيمسح بياناتك وطلباتك ومنشوراتك والتزاماتك بالتبرع
   app.delete('/me', auth, async (req, res) => {
     const id = req.user.id;
-    await q('DELETE FROM pledges WHERE donor_id = $1', [id]);
-    await q('DELETE FROM pledges WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
-    await q('DELETE FROM posts WHERE author_id = $1', [id]);
-    await q('DELETE FROM password_resets WHERE user_id = $1', [id]);
-    await q('DELETE FROM users WHERE id = $1', [id]);
+    await transaction(async (query) => {
+    await query('DELETE FROM pledges WHERE donor_id = $1', [id]);
+    await query('DELETE FROM pledges WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
+    await query('DELETE FROM posts WHERE author_id = $1', [id]);
+    await query('DELETE FROM password_resets WHERE user_id = $1', [id]);
+    await query('DELETE FROM users WHERE id = $1', [id]);
+    });
     res.json({ ok: true });
   });
 
@@ -391,7 +421,14 @@ function createApp(pool, options = {}) {
     if (districtId !== undefined) add(' AND p.district_id = ?', String(districtId));
     if (before !== undefined) {
       if (!/^\d+$/.test(String(before))) return bad(res, 'invalid before');
-      add(' AND p.id < ?', Number(before));
+      const cursor = await loadRequest(before);
+      if (!cursor) return bad(res, 'invalid before');
+      if (cursor.urgency === 'critical') {
+        add(" AND (p.urgency <> 'critical' OR p.id < ?)", Number(before));
+      } else {
+        where += " AND p.urgency <> 'critical'";
+        add(' AND p.id < ?', Number(before));
+      }
     }
     // عاجل جدًا الأول، وبعدين الأحدث
     const r = await q(
@@ -406,7 +443,8 @@ function createApp(pool, options = {}) {
   app.get('/requests/mine', auth, async (req, res) => {
     const tab = req.query.tab || 'active';
     if (!['active', 'completed', 'cancelled'].includes(tab)) return bad(res, 'invalid tab');
-    const params = [req.user.id, new Date()];
+    const params = [req.user.id];
+    if (tab !== 'completed') params.push(new Date());
     let cond;
     if (tab === 'active') cond = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $2)";
     else if (tab === 'completed') cond = " AND p.status = 'fulfilled'";
@@ -575,6 +613,7 @@ function createApp(pool, options = {}) {
   });
 
   app.use((err, req, res, next) => {
+    if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'request body too large' });
     if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON' });
     console.error(err);
     res.status(500).json({ error: 'server error' });

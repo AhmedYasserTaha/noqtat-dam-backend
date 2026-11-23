@@ -64,3 +64,8 @@
 - `server.js` تشغيل، `app.js` المسارات، `auth.js` الباسورد والتوكن ورقم الموبايل وحد المحاولات
 - `locations.js` + `egypt-locations.json` المحافظات والمراكز
 - `sms.js` إرسال الكود، `db.js` الاتصال، `schema.sql` الجداول، `app.test.js` الاختبارات
+
+
+## Existing database upgrade
+
+Run `psql -d noqtat_dam -f migrations/001_token_version.sql` before starting this version (use your actual database connection). New databases use `schema.sql`. Existing tokens are invalidated by this upgrade. Password changes and resets revoke all sessions; users must log in again. Authentication limits apply per IP and require a shared store for multiple server instances.

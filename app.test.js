@@ -276,3 +276,54 @@ test('community posts and account deletion', async (t) => {
   assert.equal((await (await api.get('/requests', undefined, b.token)).json()).items.length, 0);
   assert.equal((await (await api.get('/posts', undefined, b.token)).json()).items.length, 0);
 });
+
+
+test('password changes and resets revoke existing sessions', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const user = await makeUser(api, '01012345678');
+  assert.equal((await api.post('/me/change-password', { currentPassword: 'secret123', newPassword: 'newsecret1' }, user.token)).status, 200);
+  assert.equal((await api.get('/me', undefined, user.token)).status, 401);
+  const login = await (await api.post('/auth/login', { phone: '01012345678', password: 'newsecret1' })).json();
+  assert.equal((await api.get('/me', undefined, login.token)).status, 200);
+  const { devCode } = await (await api.post('/auth/forgot-password', { phone: '01012345678' })).json();
+  assert.equal((await api.post('/auth/reset-password', { phone: '01012345678', code: devCode, newPassword: 'thirdsecret1' })).status, 200);
+  assert.equal((await api.get('/me', undefined, login.token)).status, 401);
+});
+
+test('request pagination crosses urgency groups without omissions or duplicates', async (t) => {
+  const api = await start();
+  t.after(() => api.server.close());
+  const { token } = await makeUser(api, '01012345678');
+  const district = await firstDistrict(api, 'EG13');
+  const ids = [];
+  for (const urgency of ['within_24h', 'critical', 'within_24h', 'critical', 'within_24h']) {
+    const response = await api.post('/requests', requestBody(district, { urgency }), token);
+    assert.equal(response.status, 201);
+    ids.push((await response.json()).id);
+  }
+  const seen = [];
+  let before;
+  do {
+    const response = await api.get('/requests?limit=2' + (before ? '&before=' + before : ''), undefined, token);
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    seen.push(...page.items.map((item) => item.id));
+    before = page.nextBefore;
+    assert.ok(seen.length <= ids.length);
+  } while (before);
+  assert.deepEqual(seen, [ids[3], ids[1], ids[4], ids[2], ids[0]]);
+});
+
+test('rate limit cannot be bypassed by changing phone formatting or number', () => {
+  const { rateLimit } = require('./auth');
+  const limit = rateLimit({ windowMs: 60000, max: 2 });
+  let accepted = 0;
+  let status;
+  const res = { status(code) { status = code; return this; }, json() {} };
+  for (const phone of ['01012345678', '+201012345678', '01112345678']) {
+    limit({ ip: '127.0.0.1', body: { phone } }, res, () => accepted++);
+  }
+  assert.equal(accepted, 2);
+  assert.equal(status, 429);
+});

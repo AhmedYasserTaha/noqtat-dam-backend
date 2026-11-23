@@ -68,3 +68,7 @@ request:
 ## الرئيسية
 
 `GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, selfReported: true }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10] }`
+
+
+Password changes and resets revoke all existing tokens. Log in again afterward.
+Request pagination: pass nextBefore as before to continue urgency-first ordering. If that request has been deleted, restart pagination.
