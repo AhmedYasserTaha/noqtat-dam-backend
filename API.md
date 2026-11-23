@@ -9,7 +9,7 @@
 
 `POST /auth/register` `{ name, phone, password, bloodType, governorateId?, districtId? }` -> 201 `{ token, user }` (409 لو الرقم مسجل)
 `POST /auth/login` `{ phone, password }` -> `{ token, user }`
-`POST /auth/forgot-password` `{ phone }` -> `{ ok: true }` دايمًا. بيبعت كود 6 أرقام صالح 10 دقايق.
+`POST /auth/forgot-password` `{ phone }` -> `{ ok: true }` دايمًا. بيولّد كود 6 أرقام صالح 10 دقايق. **تجريبي:** مفيش SMS حقيقي، الكود بيتكتب في لوج السيرفر بس (ومش بيتبعت في production).
 `POST /auth/reset-password` `{ phone, code, newPassword }` -> `{ ok: true }` (5 محاولات للكود)
 
 user:
@@ -18,15 +18,15 @@ user:
   "governorateId": "EG13", "districtId": "EG1309",
   "governorate": { "id": "EG13", "ar": "الشرقية", "en": "Sharkia" }, "district": { "id": "EG1309", "governorateId": "EG13", "ar": "...", "en": "..." },
   "isAvailable": true, "notificationsEnabled": true,
-  "lastDonationAt": null, "nextEligibleAt": null, "donationsCount": 0, "createdAt": "..." }
+  "lastDonationAt": null, "donationsCount": 0, "createdAt": "..." }
 ```
 
 ## الملف الشخصي
 
 - `GET /me`
-- `PATCH /me` أي من: `name, phone, bloodType, governorateId, districtId, isAvailable, notificationsEnabled, lastDonationAt, fcmToken`
+- `PATCH /me` أي من: `name, phone, bloodType, governorateId, districtId, isAvailable, notificationsEnabled, lastDonationAt, donationsCount, fcmToken` (آخر تبرع وعدد التبرعات يسجلهم المستخدم بنفسه)
 - `POST /me/change-password` `{ currentPassword, newPassword }`
-- `GET /me/donations` -> `[ { requestId, donatedAt, bloodType, hospitalName, governorate, district } ]`
+- `GET /me/donations` (إقرارات المتبرع نفسه، غير متحقق منها) -> `[ { requestId, selfReported: true, donatedAt, bloodType, hospitalName, governorate, district } ]`
 - `DELETE /me` يمسح الحساب وطلباته ومنشوراته والتزاماته
 
 ## المحافظات
@@ -47,17 +47,17 @@ request:
 `contactPhone` بيظهر بس لصاحب الطلب وللمتبرع اللي ضغط "هتبرع" (وإلا `null`).
 
 - `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request
-- `GET /requests?filter=all|urgent|my_blood|nearby&bloodType=&governorateId=&districtId=&limit=&before=` -> `{ items, nextBefore }`. المفتوحة بس، العاجل الأول. `before` = آخر id وصلك.
+- `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&before=` -> `{ items, nextBefore }`. المفتوحة بس، العاجل الأول. `before` = آخر id وصلك.
 - `GET /requests/mine?tab=active|completed|cancelled` -> `{ items }`
 - `GET /requests/:id`
-- `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `{ status: "cancelled" | "fulfilled" }`
+- `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
 - `DELETE /requests/:id` (صاحب الطلب)
 - `GET /requests/:id/pledges` (صاحب الطلب) -> `[ { donorId, donorName, bloodType, status, createdAt, updatedAt } ]`
 
 ## "هتبرع"
 
 - `POST /requests/:id/pledge` -> 201 request (بيفتح رقم التواصل). 403 على طلبك، 409 لو الطلب مقفول أو انت ملتزم قبل كده.
-- `PATCH /requests/:id/pledge` `{ status: "donated" | "cancelled" }`. "donated" بيزوّد `bagsCollected` وعدد تبرعاتك وآخر تبرع، ولما الأكياس تكتمل الطلب يبقى `fulfilled`.
+- `PATCH /requests/:id/pledge` `{ status: "donated" | "cancelled" }`. "donated" إقرار من المتبرع بس: مبيغيّرش `bagsCollected` ولا حالة الطلب ولا بروفايله. صاحب الطلب هو اللي بيحدّث الأكياس والحالة.
 
 ## منشورات المجتمع
 
@@ -67,4 +67,4 @@ request:
 
 ## الرئيسية
 
-`GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, nextEligibleAt, eligibleNow }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10] }`
+`GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, selfReported: true }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10] }`

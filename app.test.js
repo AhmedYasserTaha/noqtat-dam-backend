@@ -112,7 +112,9 @@ test('locations and profile (complete profile, toggles)', async (t) => {
   assert.equal((await api.patch('/me', {}, token)).status, 400);
   assert.equal((await api.patch('/me', { lastDonationAt: new Date(Date.now() + 86400000).toISOString() }, token)).status, 400);
   const withLast = await (await api.patch('/me', { lastDonationAt: '2026-08-01T00:00:00Z' }, token)).json();
-  assert.ok(withLast.nextEligibleAt.startsWith('2026-10-30'));
+  assert.equal(withLast.nextEligibleAt, undefined); // مفيش حكم على أهلية التبرع
+  assert.equal((await api.patch('/me', { donationsCount: -1 }, token)).status, 400);
+  assert.equal((await (await api.patch('/me', { donationsCount: 3 }, token)).json()).donationsCount, 3);
 
   assert.equal((await api.post('/me/change-password', { currentPassword: 'bad', newPassword: 'newsecret1' }, token)).status, 401);
   assert.equal((await api.post('/me/change-password', { currentPassword: 'secret123', newPassword: 'newsecret1' }, token)).status, 200);
@@ -153,20 +155,23 @@ test('blood requests: create, validation, feed filters, contact privacy', async 
   const nearby = await (await api.get('/requests?filter=nearby', undefined, b.token)).json();
   assert.equal(nearby.items.length, 2);
   assert.equal((await api.get('/requests?filter=nearby', undefined, a.token)).status, 400);
-  // a فصيلته O+ : يتبرع لـ A+ بس، مش لـ B-
-  const mine = await (await api.get('/requests?filter=my_blood', undefined, a.token)).json();
-  assert.equal(mine.items.length, 1);
-  assert.equal(mine.items[0].bloodType, 'A+');
+  // فلتر فصيلتي = نفس الفصيلة بالظبط (b فصيلته O-، a فصيلته O+، والطلبات B- و A+)
+  assert.equal((await (await api.get('/requests?filter=my_blood', undefined, a.token)).json()).items.length, 0);
+  assert.equal((await (await api.get('/requests?filter=my_blood', undefined, b.token)).json()).items.length, 0);
+  const exact = await (await api.get('/requests?filter=my_blood', undefined, (await makeUser(api, '01512345678', { bloodType: 'A+' })).token)).json();
+  assert.equal(exact.items.length, 1);
+  assert.equal(exact.items[0].bloodType, 'A+');
   const byType = await (await api.get('/requests?bloodType=A%2B', undefined, b.token)).json();
   assert.equal(byType.items.length, 1);
 
   const home = await (await api.get('/home', undefined, b.token)).json();
   assert.equal(home.closestUrgentRequest.id, req1.id);
-  assert.equal(home.readiness.eligibleNow, true);
+  assert.equal(home.readiness.selfReported, true);
+  assert.equal(home.readiness.eligibleNow, undefined);
   assert.equal(home.requests.length, 2);
 });
 
-test('pledge flow: contact unlock, donated, fulfilled, history', async (t) => {
+test('pledge flow: contact privacy, self-reported donation, author-controlled bags', async (t) => {
   const api = await start();
   t.after(() => api.server.close());
   const d = await firstDistrict(api, 'EG13');
@@ -186,6 +191,8 @@ test('pledge flow: contact unlock, donated, fulfilled, history', async (t) => {
 
   // d1 يلغي ويرجع
   assert.equal((await api.patch('/requests/' + r.id + '/pledge', { status: 'cancelled' }, d1.token)).status, 200);
+  const afterCancel = await (await api.get('/requests/' + r.id, undefined, d1.token)).json();
+  assert.equal(afterCancel.contactPhone, null); // الرقم بيتقفل تاني بعد الإلغاء
   assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d1.token)).status, 201);
   assert.equal((await api.post('/requests/' + r.id + '/pledge', {}, d2.token)).status, 201);
 
@@ -193,20 +200,30 @@ test('pledge flow: contact unlock, donated, fulfilled, history', async (t) => {
   assert.equal(list.length, 2);
   assert.equal((await api.get('/requests/' + r.id + '/pledges', undefined, d1.token)).status, 403);
 
+  // "تم التبرع" إقرار من المتبرع: مبيغيرش الأكياس ولا حالة الطلب ولا بروفايله
   const done1 = await (await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d1.token)).json();
-  assert.equal(done1.bagsCollected, 1);
+  assert.equal(done1.myPledgeStatus, 'donated');
+  assert.equal(done1.bagsCollected, 0);
   assert.equal(done1.status, 'open');
+  assert.equal(done1.contactPhone, '01099998888');
   assert.equal((await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d1.token)).status, 409);
-  const done2 = await (await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, d2.token)).json();
-  assert.equal(done2.bagsCollected, 2);
-  assert.equal(done2.status, 'fulfilled');
-
   const me = await (await api.get('/me', undefined, d1.token)).json();
-  assert.equal(me.donationsCount, 1);
-  assert.ok(me.lastDonationAt);
+  assert.equal(me.donationsCount, 0);
+  assert.equal(me.lastDonationAt, null);
   const hist = await (await api.get('/me/donations', undefined, d1.token)).json();
   assert.equal(hist.length, 1);
-  assert.equal(hist[0].hospitalName, 'مستشفى الجامعة');
+  assert.equal(hist[0].selfReported, true);
+
+  // الأكياس يحدّدها صاحب الطلب بس
+  assert.equal((await api.patch('/requests/' + r.id, { bagsCollected: 1 }, d1.token)).status, 403);
+  assert.equal((await api.patch('/requests/' + r.id, { bagsCollected: 3 }, author.token)).status, 400);
+  assert.equal((await api.patch('/requests/' + r.id, { bagsCollected: -1 }, author.token)).status, 400);
+  const one = await (await api.patch('/requests/' + r.id, { bagsCollected: 1 }, author.token)).json();
+  assert.equal(one.bagsCollected, 1);
+  assert.equal((await api.patch('/requests/' + r.id, { bagsNeeded: 1 }, author.token)).status, 200);
+  assert.equal((await api.patch('/requests/' + r.id, { bagsNeeded: 1, bagsCollected: 2 }, author.token)).status, 400);
+  const full = await (await api.patch('/requests/' + r.id, { bagsCollected: 1, status: 'fulfilled' }, author.token)).json();
+  assert.equal(full.status, 'fulfilled');
 
   const tabs = await Promise.all(['active', 'completed', 'cancelled'].map(async (tab) =>
     (await (await api.get('/requests/mine?tab=' + tab, undefined, author.token)).json()).items.length));

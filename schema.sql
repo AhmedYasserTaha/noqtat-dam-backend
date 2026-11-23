@@ -22,7 +22,7 @@ CREATE TABLE posts (
   text TEXT,
   blood_type TEXT CHECK (blood_type IS NULL OR blood_type IN ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
   bags_needed INTEGER CHECK (bags_needed IS NULL OR bags_needed > 0),
-  bags_collected INTEGER NOT NULL DEFAULT 0,
+  bags_collected INTEGER NOT NULL DEFAULT 0 CHECK (bags_collected >= 0),
   hospital_name TEXT,
   governorate_id TEXT,
   district_id TEXT,

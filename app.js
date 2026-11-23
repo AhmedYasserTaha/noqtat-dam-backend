@@ -9,18 +9,6 @@ const { sendSms } = require('./sms');
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const URGENCIES = ['critical', 'within_24h', 'scheduled'];
 const MAX_BAGS = 20;
-const DONATION_GAP_DAYS = 90;
-// فصيلة المتبرع -> الفصائل اللي تقدر تتبرعلها
-const CAN_DONATE_TO = {
-  'O-': BLOOD_TYPES,
-  'O+': ['O+', 'A+', 'B+', 'AB+'],
-  'A-': ['A-', 'A+', 'AB-', 'AB+'],
-  'A+': ['A+', 'AB+'],
-  'B-': ['B-', 'B+', 'AB-', 'AB+'],
-  'B+': ['B+', 'AB+'],
-  'AB-': ['AB-', 'AB+'],
-  'AB+': ['AB+'],
-};
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 const isStr = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -38,9 +26,6 @@ function publicUser(u) {
     isAvailable: u.is_available,
     notificationsEnabled: u.notifications_enabled,
     lastDonationAt: iso(u.last_donation_at),
-    nextEligibleAt: u.last_donation_at
-      ? new Date(new Date(u.last_donation_at).getTime() + DONATION_GAP_DAYS * 86400000).toISOString()
-      : null,
     donationsCount: u.donations_count,
     createdAt: iso(u.created_at),
   };
@@ -254,6 +239,10 @@ function createApp(pool, options = {}) {
       if (b.lastDonationAt !== null && Date.parse(b.lastDonationAt) > Date.now()) return bad(res, 'lastDonationAt is in the future');
       add('last_donation_at', b.lastDonationAt);
     }
+    if (b.donationsCount !== undefined) {
+      if (!Number.isInteger(b.donationsCount) || b.donationsCount < 0 || b.donationsCount > 1000) return bad(res, 'invalid donationsCount');
+      add('donations_count', b.donationsCount);
+    }
     if (b.fcmToken !== undefined) {
       if (b.fcmToken !== null && !isStr(b.fcmToken)) return bad(res, 'invalid fcmToken');
       add('fcm_token', b.fcmToken);
@@ -279,7 +268,7 @@ function createApp(pool, options = {}) {
     res.json({ ok: true });
   });
 
-  // سجل التبرعات (اللي اتعملت "تم التبرع")
+  // سجل التبرعات: اللي المتبرع سجّلها بنفسه، غير متحقق منها
   app.get('/me/donations', auth, async (req, res) => {
     const r = await q(
       `SELECT pl.updated_at AS donated_at, p.id AS request_id, p.blood_type, p.hospital_name, p.governorate_id, p.district_id
@@ -289,6 +278,7 @@ function createApp(pool, options = {}) {
     );
     res.json(r.rows.map((x) => ({
       requestId: x.request_id,
+      selfReported: true,
       donatedAt: iso(x.donated_at),
       bloodType: x.blood_type,
       hospitalName: x.hospital_name,
@@ -320,6 +310,12 @@ function createApp(pool, options = {}) {
       if (!Number.isInteger(b.bagsNeeded) || b.bagsNeeded < 1 || b.bagsNeeded > MAX_BAGS) return { error: 'bagsNeeded must be 1-' + MAX_BAGS };
       if (current && b.bagsNeeded < current.bags_collected) return { error: 'bagsNeeded is below bags already collected' };
       out.bags_needed = b.bagsNeeded;
+    }
+    if (has('bagsCollected')) {
+      if (!partial) return { error: 'bagsCollected cannot be set on create' };
+      const needed = out.bags_needed !== undefined ? out.bags_needed : current.bags_needed;
+      if (!Number.isInteger(b.bagsCollected) || b.bagsCollected < 0 || b.bagsCollected > needed) return { error: 'bagsCollected must be between 0 and bagsNeeded' };
+      out.bags_collected = b.bagsCollected;
     }
     if (!partial || has('hospitalName')) {
       if (!isStr(b.hospitalName)) return { error: 'hospitalName is required' };
@@ -381,10 +377,7 @@ function createApp(pool, options = {}) {
     let where = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)";
     const add = (sql, v) => { params.push(v); where += sql.replace('?', '$' + params.length); };
     if (filter === 'urgent') where += " AND p.urgency = 'critical'";
-    if (filter === 'my_blood') {
-      const types = Object.keys(CAN_DONATE_TO).includes(req.user.blood_type) ? CAN_DONATE_TO[req.user.blood_type] : [];
-      where += ' AND p.blood_type IN (' + types.map((t) => "'" + t + "'").join(',') + ')';
-    }
+    if (filter === 'my_blood') add(' AND p.blood_type = ?', req.user.blood_type); // نفس فصيلتي بالظبط
     if (filter === 'nearby') {
       if (!req.user.governorate_id) return bad(res, 'set your governorate in the profile first');
       add(' AND p.governorate_id = ?', req.user.governorate_id);
@@ -492,31 +485,19 @@ function createApp(pool, options = {}) {
     res.status(201).json((await decorate([row], req.user.id))[0]);
   });
 
-  // المتبرع يأكد "تم التبرع" أو يلغي
+  // المتبرع يسجّل "تم التبرع" (إقرار منه، مش تأكيد طبي) أو يلغي
   app.patch('/requests/:id/pledge', auth, async (req, res) => {
     const status = (req.body || {}).status;
     if (!['donated', 'cancelled'].includes(status)) return bad(res, 'status must be donated or cancelled');
     const row = await loadRequest(req.params.id);
     if (!row) return res.status(404).json({ error: 'request not found' });
     if (status === 'donated') {
-      if (row.status !== 'open') return res.status(409).json({ error: 'request is closed' });
-      const claimed = await q(
-        "UPDATE posts SET bags_collected = bags_collected + 1 WHERE id = $1 AND status = 'open' AND bags_collected < bags_needed RETURNING bags_collected, bags_needed",
-        [row.id]
-      );
-      if (!claimed.rows[0]) return res.status(409).json({ error: 'request already has all bags' });
+      // إقرار من المتبرع نفسه. مش بيغيّر عدد الأكياس ولا حالة الطلب ولا بيانات البروفايل.
       const pl = await q(
         "UPDATE pledges SET status = 'donated', updated_at = now() WHERE post_id = $1 AND donor_id = $2 AND status = 'on_the_way' RETURNING donor_id",
         [row.id, req.user.id]
       );
-      if (!pl.rows[0]) {
-        await q('UPDATE posts SET bags_collected = bags_collected - 1 WHERE id = $1', [row.id]);
-        return res.status(409).json({ error: 'no active pledge' });
-      }
-      if (claimed.rows[0].bags_collected >= claimed.rows[0].bags_needed) {
-        await q("UPDATE posts SET status = 'fulfilled' WHERE id = $1", [row.id]);
-      }
-      await q('UPDATE users SET donations_count = donations_count + 1, last_donation_at = now() WHERE id = $1', [req.user.id]);
+      if (!pl.rows[0]) return res.status(409).json({ error: 'no active pledge' });
     } else {
       const pl = await q(
         "UPDATE pledges SET status = 'cancelled', updated_at = now() WHERE post_id = $1 AND donor_id = $2 AND status = 'on_the_way' RETURNING donor_id",
@@ -579,14 +560,13 @@ function createApp(pool, options = {}) {
       "SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.type = 'normal' ORDER BY p.id DESC LIMIT 10"
     );
     const me = publicUser(u);
-    const readyAt = me.nextEligibleAt;
     res.json({
+      // بيانات بيسجلها المستخدم بنفسه. التطبيق مبيحكمش على أهلية التبرع طبيًا.
       readiness: {
         isAvailable: me.isAvailable,
         lastDonationAt: me.lastDonationAt,
         donationsCount: me.donationsCount,
-        nextEligibleAt: readyAt,
-        eligibleNow: !readyAt || new Date(readyAt) <= now,
+        selfReported: true,
       },
       closestUrgentRequest: urgent.rows[0] ? (await decorate(urgent.rows, u.id))[0] : null,
       requests: await decorate(recent.rows, u.id),
