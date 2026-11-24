@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import type { RequestHandler } from 'express';
 import type { Database } from '../../db/types';
 import type { UserRow } from '../users/users.types';
+import { errorBody, langOf } from '../../i18n/messages';
 
 function hashPassword(password: string) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -44,7 +45,7 @@ function authRequired(users: {
       const header = req.headers.authorization || '';
       const [scheme, token] = header.split(' ');
       if (scheme !== 'Bearer' || !token) {
-        return res.status(401).json({ error: 'missing token' });
+        return res.status(401).json(errorBody('missing token', 401, langOf(req)));
       }
       let payload: jwt.JwtPayload;
       try {
@@ -52,12 +53,12 @@ function authRequired(users: {
         if (typeof decoded === 'string') throw new Error('invalid token');
         payload = decoded;
       } catch {
-        return res.status(401).json({ error: 'invalid token' });
+        return res.status(401).json(errorBody('invalid token', 401, langOf(req)));
       }
       const user = await users.find(Number(payload.sub));
-      if (!user) return res.status(401).json({ error: 'unknown user' });
+      if (!user) return res.status(401).json(errorBody('unknown user', 401, langOf(req)));
       if (payload.ver !== user.token_version)
-        return res.status(401).json({ error: 'session expired' });
+        return res.status(401).json(errorBody('session expired', 401, langOf(req)));
       req.user = user;
       next();
     } catch (err) {
@@ -82,7 +83,7 @@ function rateLimit({
     const key = req.ip || 'unknown';
     const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
     if (recent.length >= max)
-      return res.status(429).json({ error: 'too many attempts, try later' });
+      return res.status(429).json(errorBody('too many attempts, try later', 429, langOf(req)));
     recent.push(now);
     hits.set(key, recent);
     next();
