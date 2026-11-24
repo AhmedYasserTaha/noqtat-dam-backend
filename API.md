@@ -31,8 +31,8 @@ user:
 
 ## المحافظات
 
-- `GET /locations/governorates` -> `[ { id, ar, en } ]`
-- `GET /locations/governorates/:id/districts` -> `[ { id, governorateId, ar, en } ]`
+- `GET /locations/governorates` -> `[ { id, ar, en } ]` (أو `{ items, nextCursor, hasMore }` مع `limit`/`cursor`، شوف "ترقيم الصفحات")
+- `GET /locations/governorates/:id/districts` -> `[ { id, governorateId, ar, en } ]` (نفس ترقيم الصفحات بالاختيار)
 
 ## طلبات الدم
 
@@ -88,3 +88,70 @@ request:
 
 Password changes and resets revoke all existing tokens. Log in again afterward.
 Request pagination supports nextCursor/cursor and nextBefore/before.
+
+## ملخص آخر تغييرات (ترقيم الصفحات، الترجمة، المحتوى)
+
+| إيه اللي اتغيّر | المسارات | متوافق مع القديم؟ |
+| --- | --- | --- |
+| ترقيم صفحات بالاختيار (`limit`, `cursor`) | `/profile/donations`, `/requests/:id/pledges`, `/requests/mine`, `/hospitals`, `/locations/governorates`, `/locations/governorates/:id/districts` | أيوه: من غير `limit`/`cursor` الشكل القديم زي ما هو |
+| أخطاء بكود ورسالة بلغتك | كل المسارات (`{ error, code, message }`) | أيوه: `error` الإنجليزي ما اتغيرش |
+| تسميات الحالات والرسائل | `GET /meta/labels`, `GET /meta/messages` (عام) | جديد |
+| الخصوصية والشروط والأسئلة وعن التطبيق | `GET /content`, `GET /content/:slug` (عام) | جديد |
+| الإشعارات بلغة الطلب | `GET /notifications` (`title`/`body`) | أيوه: القديم بنصه العربي المخزّن |
+| 404 بصيغة JSON | أي مسار مش موجود | الرد بقى `{ error, code, message }` بدل صفحة HTML |
+
+الإعداد: شغّل `npm run build && npm run migrate` علشان يتضاف عمود `notifications.params` (migration `004_notification_params.sql`، إضافة بس). التحقق: `npm test` (٤٦ اختبار).
+
+## ترقيم الصفحات (Pagination)
+
+- القوائم اللي كانت بترجع Array كاملة (`GET /profile/donations`، `GET /requests/:id/pledges`، `GET /hospitals`، `GET /locations/governorates`، `GET /locations/governorates/:id/districts`) و`GET /requests/mine` بتدعم الترقيم بالاختيار: ابعت `limit` (١ لـ ٥٠، الافتراضي ٢٠) و/أو `cursor`، وبترجع `{ items, nextCursor, hasMore }`. `nextCursor` مؤشر مبهم، ابعته زي ما هو في الطلب اللي بعده، و`null` معناه مفيش صفحة تانية.
+- من غير `limit` ولا `cursor` الشكل القديم بيفضل زي ما هو (Array أو `{ items }` في `mine`)، فالعملاء القدام مش بيتكسروا.
+- `limit` أو `cursor` غلط -> 400 بكود `invalid_limit` أو `invalid_cursor`.
+- القوائم اللي بتدعم الترقيم من قبل كده (`GET /requests`, `GET /posts`, `GET /notifications`, `GET /admin/api/*`) زي ما هي (`nextCursor`/`nextBefore`).
+- مفيش ترقيم على الـ endpoints اللي بترجع عنصر واحد أو بتعمل تعديل (login, pledge, report, ...).
+
+## اللغة والأخطاء
+
+- اللغة من `?lang=ar|en` أو هيدر `Accept-Language`، والافتراضي `ar`.
+- كل خطأ شكله `{ error, code, message }`: `error` رسالة إنجليزية ثابتة (للتوافق)، `code` كود ثابت للبرمجة (مثلًا `phone_taken`, `weak_password`, `request_closed`)، `message` نص جاهز للعرض بلغة المستخدم.
+- `GET /meta/messages` (عام) بيرجّع كل الأخطاء بالكود والرسالة بلغتك. `GET /meta/labels` (عام) بيرجّع تسميات كل الحالات: `requestStatus, urgency, pledgeStatus, reaction, reportReason, requestFilter, mineTab, hospitalVerification`.
+- أي مسار مش موجود بيرجّع 404 JSON بكود `route_not_found`.
+- ملحوظة: نص الإشعارات (title/body) بيتخزن بالعربي وقت الإنشاء، ومش مترجم لسه.
+
+## الخصوصية والشروط والأسئلة الشائعة (عام، من غير تسجيل دخول)
+
+- `GET /content` -> `{ lang, version, items: [ { slug, title, isDraft } ] }` والـ slugs: `privacy`, `terms`, `faq`, `about`.
+- `GET /content/:slug` -> `{ slug, lang, version, title, isDraft, notice, sections: [ { id, heading, body } ] }`. 404 بكود `content_not_found` لو الـ slug مش موجود.
+- النصوص منقولة حرفيًا من نصوص التطبيق الحالية، وهي بتوصف شغل التطبيق ومش سياسة قانونية (`isDraft: true` و`notice` فيهم التنبيه). لازم مراجعتها قبل اعتماد نص قانوني.
+
+## ترجمة الإشعارات
+
+- `GET /notifications` بيرجّع `title` و`body` بلغة الطلب (`?lang=` أو `Accept-Language`) للإشعارات الجديدة. الإشعارات القديمة (قبل migration `004_notification_params.sql`) بتفضل بنصها العربي المخزّن. أسماء المستشفيات والمتبرعين نص كتبه المستخدمين ومش بيتترجم.
+- شغّل `npm run migrate` علشان يتضاف عمود `params` (إضافة بس، من غير مسح بيانات).
+
+## أمثلة
+
+```
+GET /profile/donations?limit=2
+-> 200 { "items": [ { "requestId": 12, "selfReported": true, "donatedAt": "2026-11-24T10:00:00.000Z", "bloodType": "B-", "hospitalName": "...", "governorate": {..}, "district": {..} } ],
+         "nextCursor": "bzoy", "hasMore": true }
+GET /profile/donations?limit=2&cursor=bzoy      (آخر صفحة: "nextCursor": null, "hasMore": false)
+GET /profile/donations?limit=abc                -> 400 { "error": "invalid limit", "code": "invalid_limit", "message": "عدد النتائج في الصفحة مش صالح" }
+GET /profile/donations?cursor=zzz               -> 400 { "error": "invalid cursor", "code": "invalid_cursor", ... }
+
+GET /requests/5  (من غير توكن) + Accept-Language: en
+-> 401 { "error": "missing token", "code": "missing_token", "message": "Please sign in first" }
+
+GET /content/faq?lang=en
+-> 200 { "slug": "faq", "lang": "en", "version": "2026-11-24", "title": "Help and FAQ", "isDraft": false, "notice": null,
+         "sections": [ { "id": "request", "heading": "How do I create a request?", "body": "..." } ] }
+GET /content/privacy
+-> 200 { "slug": "privacy", "lang": "ar", "isDraft": true, "notice": "النص ده بيوصف شغل التطبيق حاليًا. مش سياسة قانونية.", ... }
+
+GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open": "Open", "fulfilled": "Fulfilled", ... }, "urgency": {..}, ... } }
+```
+
+- `limit`: رقم من ١ لـ ٩٩٩٩ والسيرفر بيقصّه على ٥٠ كحد أقصى (الافتراضي ٢٠). `limit=0` بيتحول لـ ١. أي قيمة مش رقم صحيح -> 400.
+- ترتيب كل قائمة ثابت (الأحدث أولًا في `mine` والإقرارات، بالاسم ثم الـ id في المستشفيات، بترتيب الإنشاء في التعهدات) فالصفحات مفيهاش تكرار ولا نقص.
+- الـ `cursor` مبهم: ابعته زي ما رجع. آخر صفحة بتبقى `nextCursor: null`. `cursor` بعد النهاية بيرجّع `items: []`.
+- الـ `content` بيرجّع `isDraft: true` للخصوصية والشروط: النص ده وصف لشغل التطبيق الحالي ومش نص قانوني جاهز للإطلاق.
