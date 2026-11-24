@@ -14,3 +14,7 @@ test('requests service rejects an unknown request without a database write',asyn
 test('requests service rejects editing another author request',async()=>{await assert.rejects(setup(row).update('1',{},user),ForbiddenError);});
 test('requests service prevents self pledges',async()=>{await assert.rejects(setup({...row,author_id:user.id}).pledge('1',user),ForbiddenError);});
 test('events catch listener failures and settle without rejecting the publisher',async()=>{const events=createEvents();events.on('request.created',async()=>{throw Error('expected listener failure');});events.emit('request.created',{id:1,authorId:1,actorId:1,actorName:'test',bloodType:'O+',bagsNeeded:1,hospitalName:'hospital',governorateId:'EG13'});await events.settle();});
+
+import {createPostsService} from '../../src/modules/posts/posts.service';
+import {createPostsRepository} from '../../src/modules/posts/posts.repository';
+test('posts service prevents deleting another author post',async()=>{const service=createPostsService({repository:{...createPostsRepository(unexpected),find:async()=>({id:1,author_id:2,author_name:'other',text:'hello',created_at:new Date()})},users:{byIds:async()=>[],notificationRecipients:async()=>[]},transaction:unexpected,hiddenIds:async()=>[],removeReports:unexpected});await assert.rejects(service.remove('1',user),ForbiddenError);});

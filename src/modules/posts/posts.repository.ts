@@ -1,0 +1,14 @@
+import type {Query} from '../../db/types';
+import type {PostRow,ReactionRow} from './posts.types';
+export function createPostsRepository(q:Query){
+ const select="SELECT * FROM posts WHERE type = 'normal'";
+ return {
+  async find(id:string|number,query=q){if(!/^\d+$/.test(String(id)))return null;return (await query<PostRow>(select+' AND id = $1',[id])).rows[0]||null;},
+  async create(userId:number,text:string,query=q){return (await query<{id:number}>("INSERT INTO posts (author_id,type,text) VALUES ($1,'normal',$2) RETURNING id",[userId,text])).rows[0]!.id;},
+  async list(hidden:number[],limit:number,before?:string,query=q){const params:unknown[]=[];let where='';if(hidden.length){where+=' AND id NOT IN ('+hidden.map(id=>{params.push(id);return '$'+params.length;}).join(',')+')';}if(before){params.push(Number(before));where+=' AND id < $'+params.length;}return (await query<PostRow>(select+where+' ORDER BY id DESC LIMIT '+limit,params)).rows;},
+  async reactions(postId:number,query=q){return (await query<ReactionRow>('SELECT * FROM post_reactions WHERE post_id = $1',[postId])).rows;},
+  async reaction(postId:number,userId:number,value:number|null,exists:boolean,query=q){if(value===null)await query('DELETE FROM post_reactions WHERE post_id = $1 AND user_id = $2',[postId,userId]);else if(exists)await query('UPDATE post_reactions SET value = $1, updated_at = now() WHERE post_id = $2 AND user_id = $3',[value,postId,userId]);else await query('INSERT INTO post_reactions (post_id,user_id,value) VALUES ($1,$2,$3)',[postId,userId,value]);},
+  async remove(id:number,query=q){await query('DELETE FROM post_reactions WHERE post_id = $1',[id]);await query("DELETE FROM posts WHERE id = $1 AND type = 'normal'",[id]);},
+ };
+}
+export type PostsRepository=ReturnType<typeof createPostsRepository>;
