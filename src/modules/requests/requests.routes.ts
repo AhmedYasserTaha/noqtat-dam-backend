@@ -5,6 +5,7 @@ import {
   requestUpdateSchema,
   requestQuerySchema,
   mineQuerySchema,
+  pageQuerySchema,
   idSchema,
   pledgeSchema
 } from './requests.schema';
@@ -48,7 +49,11 @@ export function mountRequests(
       res
     ) => {
       res.json(
-        await service.mine(mineQuerySchema.parse(req.query).tab, req.user)
+        await service.mine(
+          mineQuerySchema.parse(req.query).tab,
+          req.user,
+          mineQuerySchema.parse(req.query)
+        )
       );
     }
   );
@@ -95,7 +100,13 @@ export function mountRequests(
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res
     ) => {
-      res.json(await service.pledges(idSchema.parse(req.params).id, req.user));
+      res.json(
+        await service.pledges(
+          idSchema.parse(req.params).id,
+          req.user,
+          pageQuerySchema.parse(req.query)
+        )
+      );
     }
   );
   app.post(
