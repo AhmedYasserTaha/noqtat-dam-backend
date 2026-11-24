@@ -75,7 +75,13 @@ export const requestQuerySchema = z.object({
     .optional(),
   limit: z.string().optional()
 });
+export const pageQuerySchema = z.object({
+  limit: z.string().optional(),
+  cursor: z.string().optional()
+});
 export const mineQuerySchema = z.object({
+  limit: z.string().optional(),
+  cursor: z.string().optional(),
   tab: z
     .enum(['all', 'active', 'completed', 'cancelled'], { error: 'invalid tab' })
     .default('active')
