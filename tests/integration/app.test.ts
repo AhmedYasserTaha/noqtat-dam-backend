@@ -75,6 +75,26 @@ async function start(options: AppOptions = {}) {
 const MANSOURA = { governorateId: 'EG13', districtId: null };
 
 type Api = Awaited<ReturnType<typeof start>>;
+test('FCM token endpoint requires authentication and validates register/clear payloads', async () => {
+  const api = await start();
+  try {
+    const user = await makeUser(api, '01012345678');
+    assert.equal((await api.patch('/fcm-token', { fcmToken: 'device' })).status, 401);
+    for (const body of [{}, { fcmToken: '' }, { fcmToken: '   ' }, { fcmToken: 123 }]) {
+      assert.equal((await api.patch('/fcm-token', body, user.token)).status, 400);
+    }
+    for (const fcmToken of ['device', null]) {
+      const response = await api.patch('/fcm-token', { fcmToken }, user.token);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).id, user.user.id);
+      const result = await api.pool.query('SELECT fcm_token FROM users WHERE id=$1', [user.user.id]);
+      assert.equal(result.rows[0].fcm_token, fcmToken);
+    }
+    assert.equal((await api.patch('/profile', { fcmToken: 'device' }, user.token)).status, 400);
+  } finally {
+    await api.close();
+  }
+});
 async function firstDistrict(api: Api, gov: string) {
   const r = await api.get('/locations/governorates/' + gov + '/districts');
   return (await r.json())[0].id;
@@ -185,8 +205,8 @@ test('auth: register with phone, login, duplicate, validation', async (t) => {
     ).status,
     401
   );
-  assert.equal((await api.get('/me')).status, 401);
-  assert.equal((await api.get('/me', undefined, token)).status, 200);
+  assert.equal((await api.get('/profile')).status, 401);
+  assert.equal((await api.get('/profile', undefined, token)).status, 200);
 });
 
 test('forgot/reset password', async (t) => {
@@ -261,13 +281,13 @@ test('locations and profile (complete profile, toggles)', async (t) => {
   const { token } = await makeUser(api, '01012345678');
 
   const bad = await api.patch(
-    '/me',
+    '/profile',
     { governorateId: 'EG02', districtId: d },
     token
   );
   assert.equal(bad.status, 400);
   const ok = await api.patch(
-    '/me',
+    '/profile',
     {
       governorateId: 'EG13',
       districtId: d,
@@ -284,11 +304,11 @@ test('locations and profile (complete profile, toggles)', async (t) => {
   assert.equal(me.phone, '01122223333');
   assert.equal(me.isAvailable, false);
   assert.equal(me.governorate.en, 'Sharkia');
-  assert.equal((await api.patch('/me', {}, token)).status, 400);
+  assert.equal((await api.patch('/profile', {}, token)).status, 400);
   assert.equal(
     (
       await api.patch(
-        '/me',
+        '/profile',
         { lastDonationAt: new Date(Date.now() + 86400000).toISOString() },
         token
       )
@@ -296,15 +316,15 @@ test('locations and profile (complete profile, toggles)', async (t) => {
     400
   );
   const withLast = await (
-    await api.patch('/me', { lastDonationAt: '2026-08-01T00:00:00Z' }, token)
+    await api.patch('/profile', { lastDonationAt: '2026-08-01T00:00:00Z' }, token)
   ).json();
   assert.equal(withLast.nextEligibleAt, undefined); // مفيش حكم على أهلية التبرع
   assert.equal(
-    (await api.patch('/me', { donationsCount: -1 }, token)).status,
+    (await api.patch('/profile', { donationsCount: -1 }, token)).status,
     400
   );
   assert.equal(
-    (await (await api.patch('/me', { donationsCount: 3 }, token)).json())
+    (await (await api.patch('/profile', { donationsCount: 3 }, token)).json())
       .donationsCount,
     3
   );
@@ -312,7 +332,7 @@ test('locations and profile (complete profile, toggles)', async (t) => {
   assert.equal(
     (
       await api.post(
-        '/me/change-password',
+        '/profile/change-password',
         { currentPassword: 'bad', newPassword: 'newsecret1' },
         token
       )
@@ -322,7 +342,7 @@ test('locations and profile (complete profile, toggles)', async (t) => {
   assert.equal(
     (
       await api.post(
-        '/me/change-password',
+        '/profile/change-password',
         { currentPassword: 'secret123', newPassword: 'newsecret1' },
         token
       )
@@ -539,11 +559,11 @@ test('pledge flow: contact privacy, self-reported donation, author-controlled ba
     ).status,
     409
   );
-  const me = await (await api.get('/me', undefined, d1.token)).json();
+  const me = await (await api.get('/profile', undefined, d1.token)).json();
   assert.equal(me.donationsCount, 0);
   assert.equal(me.lastDonationAt, null);
   const hist = await (
-    await api.get('/me/donations', undefined, d1.token)
+    await api.get('/profile/donations', undefined, d1.token)
   ).json();
   assert.equal(hist.length, 1);
   assert.equal(hist[0].selfReported, true);
@@ -691,8 +711,8 @@ test('community posts and account deletion', async (t) => {
 
   const r = await (await api.post('/requests', requestBody(d), a.token)).json();
   await api.post('/requests/' + r.id + '/pledge', {}, b.token);
-  assert.equal((await api.del('/me', undefined, a.token)).status, 200);
-  assert.equal((await api.get('/me', undefined, a.token)).status, 401);
+  assert.equal((await api.del('/profile', undefined, a.token)).status, 200);
+  assert.equal((await api.get('/profile', undefined, a.token)).status, 401);
   assert.equal(
     (await (await api.get('/requests', undefined, b.token)).json()).items
       .length,
@@ -711,21 +731,21 @@ test('password changes and resets revoke existing sessions', async (t) => {
   assert.equal(
     (
       await api.post(
-        '/me/change-password',
+        '/profile/change-password',
         { currentPassword: 'secret123', newPassword: 'newsecret1' },
         user.token
       )
     ).status,
     200
   );
-  assert.equal((await api.get('/me', undefined, user.token)).status, 401);
+  assert.equal((await api.get('/profile', undefined, user.token)).status, 401);
   const login = await (
     await api.post('/auth/login', {
       phone: '01012345678',
       password: 'newsecret1'
     })
   ).json();
-  assert.equal((await api.get('/me', undefined, login.token)).status, 200);
+  assert.equal((await api.get('/profile', undefined, login.token)).status, 200);
   const { devCode } = await (
     await api.post('/auth/forgot-password', { phone: '01012345678' })
   ).json();
@@ -739,7 +759,7 @@ test('password changes and resets revoke existing sessions', async (t) => {
     ).status,
     200
   );
-  assert.equal((await api.get('/me', undefined, login.token)).status, 401);
+  assert.equal((await api.get('/profile', undefined, login.token)).status, 401);
 });
 
 test('request pagination crosses urgency groups without omissions or duplicates', async (t) => {
@@ -1203,22 +1223,22 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
     governorateId: 'EG13',
     districtId: d
   });
-  await api.patch('/me', { fcmToken: 'token-near' }, near.token);
-  await api.patch('/me', { fcmToken: 'token-far' }, far.token);
-  await api.patch('/me', { fcmToken: 'dead-token' }, dead.token);
+  await api.patch('/fcm-token', { fcmToken: 'token-near' }, near.token);
+  await api.patch('/fcm-token', { fcmToken: 'token-far' }, far.token);
+  await api.patch('/fcm-token', { fcmToken: 'dead-token' }, dead.token);
   await api.patch(
-    '/me',
+    '/profile',
     { isAvailable: false, fcmToken: 'token-off' },
     off.token
   );
-  await api.patch('/me', { fcmToken: 'token-author' }, author.token);
+  await api.patch('/fcm-token', { fcmToken: 'token-author' }, author.token);
 
   const r = await (
     await api.post('/requests', requestBody(d), author.token)
   ).json();
   await api.app.locals.settle();
   const inbox = async (u: { token: string }) =>
-    (await api.get('/me/notifications', undefined, u.token)).json();
+    (await api.get('/notifications', undefined, u.token)).json();
   const n = await inbox(near);
   assert.equal(n.items.length, 1);
   assert.equal(n.items[0].type, 'new_request');
@@ -1281,13 +1301,13 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
 
   // قراءة
   assert.equal(
-    (await api.post('/me/notifications/read', {}, near.token)).status,
+    (await api.post('/notifications/read', {}, near.token)).status,
     400
   );
   assert.equal(
     (
       await api.post(
-        '/me/notifications/read',
+        '/notifications/read',
         { ids: [n2.items[0].id] },
         near.token
       )
@@ -1295,7 +1315,7 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
     200
   );
   assert.equal((await inbox(near)).unreadCount, n2.unreadCount - 1);
-  await api.post('/me/notifications/read', { all: true }, near.token);
+  await api.post('/notifications/read', { all: true }, near.token);
   assert.equal((await inbox(near)).unreadCount, 0);
   assert.equal((await inbox(far)).unreadCount, 0);
   assert.equal(
@@ -1305,7 +1325,7 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
   );
 
   // نفس الجهاز مينفعش يفضل مربوط بحسابين
-  await api.patch('/me', { fcmToken: 'token-near' }, far.token);
+  await api.patch('/fcm-token', { fcmToken: 'token-near' }, far.token);
   assert.equal(
     (
       await api.pool.query(
@@ -1331,14 +1351,14 @@ test('notification failures never fail the request', async (t) => {
     governorateId: 'EG13',
     districtId: d
   });
-  await api.patch('/me', { fcmToken: 't' }, b.token);
+  await api.patch('/fcm-token', { fcmToken: 't' }, b.token);
   assert.equal(
     (await api.post('/requests', requestBody(d), a.token)).status,
     201
   );
   await api.app.locals.settle();
   assert.equal(
-    (await (await api.get('/me/notifications', undefined, b.token)).json())
+    (await (await api.get('/notifications', undefined, b.token)).json())
       .items.length,
     1
   );
@@ -1465,7 +1485,7 @@ test('account deletion also clears reactions, reports and notifications', async 
   await api.post('/posts/' + p.id + '/report', { reason: 'spam' }, b.token);
   await api.post('/requests', requestBody(d), a.token);
   await api.app.locals.settle();
-  assert.equal((await api.del('/me', undefined, a.token)).status, 200);
+  assert.equal((await api.del('/profile', undefined, a.token)).status, 200);
   for (const table of ['post_reactions', 'reports', 'notifications']) {
     assert.equal(
       (await api.pool.query('SELECT count(*) AS n FROM ' + table)).rows[0]!.n,
@@ -1473,8 +1493,8 @@ test('account deletion also clears reactions, reports and notifications', async 
       table
     );
   }
-  assert.equal((await api.get('/me', undefined, b.token)).status, 200);
-  assert.equal((await api.del('/me', undefined, b.token)).status, 200);
+  assert.equal((await api.get('/profile', undefined, b.token)).status, 200);
+  assert.equal((await api.del('/profile', undefined, b.token)).status, 200);
 });
 
 test('my requests: all includes every status and only the authenticated author', async (t) => {
@@ -1787,7 +1807,7 @@ test('donor alerts: exact blood type, same governorate, same district first, no 
   await api.post('/requests', requestBody(districts[0]), author.token);
   await api.app.locals.settle();
   const inbox = async (u: { token: string }) =>
-    (await api.get('/me/notifications', undefined, u.token)).json();
+    (await api.get('/notifications', undefined, u.token)).json();
   const hit = await inbox(sameDistrict);
   assert.equal(hit.items.length, 1);
   assert.ok(hit.items[0].title.includes('B-'));
@@ -1894,7 +1914,7 @@ test('donor reports never change the count; only the requester sets it by hand',
   assert.equal(cur.status, 'open');
   // سجل تبرعات المتبرع إقرار منه بس
   const mine = await (
-    await api.get('/me/donations', undefined, d1.token)
+    await api.get('/profile/donations', undefined, d1.token)
   ).json();
   assert.equal(mine[0].selfReported, true);
 });
@@ -1909,7 +1929,7 @@ test('requester follow-up reminders: right trigger, once per day, capped, closed
   const donor = await makeUser(api, '01112345678', { bloodType: 'B-' });
   const hours = (n: number) => new Date(Date.now() + n * 3600 * 1000);
   const inbox = async () =>
-    (await api.get('/me/notifications', undefined, author.token)).json();
+    (await api.get('/notifications', undefined, author.token)).json();
   const r = await (
     await api.post('/requests', requestBody(d, { bagsNeeded: 3 }), author.token)
   ).json();

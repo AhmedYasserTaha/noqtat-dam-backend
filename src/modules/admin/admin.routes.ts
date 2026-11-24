@@ -30,7 +30,7 @@ export function mountAdmin(
     next();
   });
   router.get(
-    '/me',
+    '/profile',
     (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res

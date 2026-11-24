@@ -80,7 +80,7 @@ async function load() {
   finally { if (current === generation) { busy = false; $('refresh').disabled = false; $('previous').disabled = !history.length; $('next').disabled = !nextBefore; } }
 }
 async function openDashboard() {
-  const user = await api('/me'); $('admin-name').textContent = user.name; $('login').hidden = true; $('dashboard').hidden = false; selectView('overview');
+  const user = await api('/profile'); $('admin-name').textContent = user.name; $('login').hidden = true; $('dashboard').hidden = false; selectView('overview');
 }
 function selectView(name) {
   view = name; cursor = null; history = []; nextBefore = null; $('search').value = ''; $('page-title').textContent = names[name];

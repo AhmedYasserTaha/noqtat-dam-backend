@@ -39,12 +39,13 @@ export const profileSchema = z.object({
     .int('invalid donationsCount')
     .min(0, 'invalid donationsCount')
     .max(1000, 'invalid donationsCount')
-    .optional(),
+    .optional()
+});
+export const fcmTokenSchema = z.object({
   fcmToken: z
     .string({ error: 'invalid fcmToken' })
     .refine((v) => !!v.trim(), 'invalid fcmToken')
     .nullable()
-    .optional()
 });
 export const changePasswordSchema = z.object({
   currentPassword: z.unknown().optional(),
@@ -53,4 +54,5 @@ export const changePasswordSchema = z.object({
     .min(8, 'password must be at least 8 characters')
 });
 export type ProfileInput = z.infer<typeof profileSchema>;
+export type FcmTokenInput = z.infer<typeof fcmTokenSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

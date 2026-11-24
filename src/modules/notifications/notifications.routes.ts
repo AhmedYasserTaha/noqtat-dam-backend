@@ -11,7 +11,7 @@ export function mountNotifications(
   service: NotificationsService
 ) {
   app.get(
-    '/me/notifications',
+    '/notifications',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
@@ -26,7 +26,7 @@ export function mountNotifications(
     }
   );
   app.post(
-    '/me/notifications/read',
+    '/notifications/read',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,

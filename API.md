@@ -23,11 +23,11 @@ user:
 
 ## الملف الشخصي
 
-- `GET /me`
-- `PATCH /me` أي من: `name, phone, bloodType, governorateId, districtId, isAvailable, notificationsEnabled, lastDonationAt, donationsCount, fcmToken` (آخر تبرع وعدد التبرعات يسجلهم المستخدم بنفسه)
-- `POST /me/change-password` `{ currentPassword, newPassword }`
-- `GET /me/donations` (إقرارات المتبرع نفسه، غير متحقق منها) -> `[ { requestId, selfReported: true, donatedAt, bloodType, hospitalName, governorate, district } ]`
-- `DELETE /me` يمسح الحساب وطلباته ومنشوراته والتزاماته
+- `GET /profile`
+- `PATCH /profile` أي من: `name, phone, bloodType, governorateId, districtId, isAvailable, notificationsEnabled, lastDonationAt, donationsCount` (آخر تبرع وعدد التبرعات يسجلهم المستخدم بنفسه)
+- `POST /profile/change-password` `{ currentPassword, newPassword }`
+- `GET /profile/donations` (إقرارات المتبرع نفسه، غير متحقق منها) -> `[ { requestId, selfReported: true, donatedAt, bloodType, hospitalName, governorate, district } ]`
+- `DELETE /profile` يمسح الحساب وطلباته ومنشوراته والتزاماته
 
 ## المحافظات
 
@@ -78,9 +78,9 @@ request:
 
 ## الإشعارات
 
-- `GET /me/notifications?limit=&before=` -> `{ items: [{ id, type: "new_request" | "pledge" | "pledge_update" | "request_status", postId, title, body, read, createdAt }], unreadCount, nextBefore }`
-- `POST /me/notifications/read` `{ all: true }` أو `{ ids: [..] }` (حتى 100)
-- `PATCH /me` `{ fcmToken }` بيربط الجهاز بإشعارات FCM (`null` وقت تسجيل الخروج). نفس التوكن بيتفك من أي حساب تاني.
+- `GET /notifications?limit=&before=` -> `{ items: [{ id, type: "new_request" | "pledge" | "pledge_update" | "request_status", postId, title, body, read, createdAt }], unreadCount, nextBefore }`
+- `POST /notifications/read` `{ all: true }` أو `{ ids: [..] }` (حتى 100)
+- `PATCH /fcm-token` `{ fcmToken }` بيربط الجهاز بإشعارات FCM (`null` وقت تسجيل الخروج). نفس التوكن بيتفك من أي حساب تاني.
 
 ## الرئيسية
 

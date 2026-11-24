@@ -1,14 +1,33 @@
 import type { Request as HttpRequest } from 'express';
 import type { Express, RequestHandler } from 'express';
 import type { UsersService } from './users.service';
-import { profileSchema, changePasswordSchema } from './users.schema';
+import {
+  profileSchema,
+  changePasswordSchema,
+  fcmTokenSchema
+} from './users.schema';
 export function mountUsers(
   app: Express,
   auth: RequestHandler,
   service: UsersService
 ) {
+  app.patch(
+    '/fcm-token',
+    auth,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      res.json(
+        await service.updateFcmToken(
+          fcmTokenSchema.parse(req.body || {}),
+          req.user
+        )
+      );
+    }
+  );
   app.get(
-    '/me',
+    '/profile',
     auth,
     (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
@@ -18,7 +37,7 @@ export function mountUsers(
     }
   );
   app.patch(
-    '/me',
+    '/profile',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
@@ -30,7 +49,7 @@ export function mountUsers(
     }
   );
   app.post(
-    '/me/change-password',
+    '/profile/change-password',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
@@ -45,7 +64,7 @@ export function mountUsers(
     }
   );
   app.get(
-    '/me/donations',
+    '/profile/donations',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
@@ -55,7 +74,7 @@ export function mountUsers(
     }
   );
   app.delete(
-    '/me',
+    '/profile',
     auth,
     async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,

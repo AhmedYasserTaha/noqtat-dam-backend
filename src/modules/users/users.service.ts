@@ -9,7 +9,11 @@ import { publicUser } from '../../shared/serializers';
 import { hashPassword, verifyPassword } from '../auth/security';
 import locations = require('../locations/service');
 import type { UserRow } from './users.types';
-import type { ProfileInput, ChangePasswordInput } from './users.schema';
+import type {
+  ProfileInput,
+  ChangePasswordInput,
+  FcmTokenInput
+} from './users.schema';
 export interface UserLifecycle {
   transaction: Transaction;
   invalidateResets(id: number, query: Query): Promise<void>;
@@ -62,13 +66,10 @@ export function createUsersService(
           body.lastDonationAt === null ? null : new Date(body.lastDonationAt);
       if (body.donationsCount !== undefined)
         data.donations_count = body.donationsCount;
-      if (body.fcmToken !== undefined) data.fcm_token = body.fcmToken;
       if (!Object.keys(data).length)
         throw new ValidationError('nothing to update');
       try {
         return await lifecycle.transaction(async (query) => {
-          if (body.fcmToken)
-            await repository.claimToken(body.fcmToken, user.id, query);
           return publicUser(await repository.update(user.id, data, query));
         });
       } catch (error) {
@@ -81,6 +82,15 @@ export function createUsersService(
           throw new ConflictError('phone already registered');
         throw error;
       }
+    },
+    async updateFcmToken(body: FcmTokenInput, user: UserRow) {
+      return lifecycle.transaction(async (query) => {
+        if (body.fcmToken)
+          await repository.claimToken(body.fcmToken, user.id, query);
+        return publicUser(
+          await repository.update(user.id, { fcm_token: body.fcmToken }, query)
+        );
+      });
     },
     async changePassword(body: ChangePasswordInput, user: UserRow) {
       if (
