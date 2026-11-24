@@ -43,6 +43,9 @@ import { mountHome } from './modules/home/home.routes';
 import { mountLocations } from './modules/locations/locations.routes';
 import { createFollowupsRepository } from './modules/followups/followups.repository';
 import { createFollowupsService } from './modules/followups/followups.service';
+import { mountContent } from './modules/content/content.routes';
+import { mountMeta } from './modules/meta/meta.routes';
+import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
 export interface AppOptions {
   authRateMax?: number;
@@ -61,7 +64,7 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   const users = createUsersService(createUsersRepository(q), {
     transaction,
     invalidateResets: (id, query) => authentication.invalidateResets(id, query),
-    donations: (id) => requests.donations(id),
+    donations: (id, input) => requests.donations(id, input),
     cleanup: async (id, query) => {
       await notifications.cleanupUser(id, query);
       await reports.cleanupUser(id, query);
@@ -115,6 +118,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   });
   mountAuth(app, limit, authentication);
   mountLocations(app);
+  mountContent(app);
+  mountMeta(app);
   mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users);
   mountRequests(app, auth, requests);
@@ -128,6 +133,9 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     createAdminService(createAdminRepository(users, requests, posts), users)
   );
   mountHome(app, auth, createHomeService(requests, posts, notifications));
+  app.use((req, res) => {
+    res.status(404).json(errorBody('route not found', 404, langOf(req)));
+  });
   app.use(errorHandler);
   return app;
 }
