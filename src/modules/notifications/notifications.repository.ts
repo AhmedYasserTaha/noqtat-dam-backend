@@ -10,13 +10,14 @@ export function createNotificationsRepository(q: Query) {
     },
     async insert(userId: number, message: NotificationMessage, query = q) {
       await query(
-        'INSERT INTO notifications (user_id,type,post_id,title,body) VALUES ($1,$2,$3,$4,$5)',
+        'INSERT INTO notifications (user_id,type,post_id,title,body,params) VALUES ($1,$2,$3,$4,$5,$6)',
         [
           userId,
           message.type,
           message.postId ?? null,
           message.title,
-          message.body
+          message.body,
+          message.params ? JSON.stringify(message.params) : null
         ]
       );
     },
