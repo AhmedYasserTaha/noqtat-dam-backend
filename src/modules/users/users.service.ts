@@ -1,3 +1,4 @@
+import type { PageInput } from '../../shared/pagination';
 import type { createUsersRepository } from './users.repository';
 import type { Query, Transaction } from '../../db/types';
 import {
@@ -18,7 +19,7 @@ export interface UserLifecycle {
   transaction: Transaction;
   invalidateResets(id: number, query: Query): Promise<void>;
   cleanup(id: number, query: Query): Promise<void>;
-  donations(id: number): Promise<unknown>;
+  donations(id: number, input?: PageInput): Promise<unknown>;
 }
 export function createUsersService(
   repository: ReturnType<typeof createUsersRepository>,
@@ -113,8 +114,8 @@ export function createUsersService(
       if (!changed) throw new UnauthorizedError('session expired');
       return { ok: true };
     },
-    async donations(userId: number) {
-      return lifecycle.donations(userId);
+    async donations(userId: number, input: PageInput = {}) {
+      return lifecycle.donations(userId, input);
     },
     async remove(userId: number) {
       await lifecycle.transaction(async (query) => {
