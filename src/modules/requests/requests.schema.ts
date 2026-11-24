@@ -95,10 +95,3 @@ export function validateLocation(
 ): string | null {
   return locations.validate(governorateId, districtId);
 }
-
-// صاحب الطلب لازم يختار صراحة: يضيف المتبرع على العدد، ولا العدد اللي كتبه شامله بالفعل
-export const confirmBodySchema = z.object({
-  countMode: z.enum(['add', 'already_counted'], {
-    error: 'countMode must be add or already_counted'
-  })
-});

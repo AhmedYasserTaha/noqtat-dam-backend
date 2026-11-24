@@ -19,8 +19,6 @@ export interface EventMap {
   'request.cancelled': RequestEvent;
   'request.pledged': RequestEvent;
   'request.donated': RequestEvent;
-  'request.confirmed': RequestEvent;
-  'request.covered': RequestEvent;
 }
 export function createEvents() {
   const emitter = new EventEmitter();

@@ -53,9 +53,8 @@ request:
 - `GET /requests/:id`
 - `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
 - `DELETE /requests/:id` (صاحب الطلب)
-- `GET /requests/:id/pledges` (صاحب الطلب) -> `[ { donorId, donorName, bloodType, status, confirmed, confirmedAt, createdAt, updatedAt } ]`. `status: "donated"` من غير `confirmed` = إقرار من المتبرع ومش متحقق منه.
-- `POST /requests/:id/pledges/:donorId/confirm` (صاحب الطلب بس) -> request. الجسم لازم يحتوي `{ "countMode": "add" | "already_counted" }` (من غيره 400). بيأكّد إن المتبرع تبرّع فعلًا: `add` بيزوّد `bagsCollected` واحد (مرة واحدة لكل متبرع، ومش بيعدّي `bagsNeeded`)، و`already_counted` بيأكّد من غير ما يغيّر العدد (لو الرقم اللي كتبته بإيدك شامل المتبرع ده). الاختيار صريح ومفيش تخمين وبيبعت للمتبرع إشعار شكر. مبيقفلش الطلب: القفل بيفضل بـ `PATCH /requests/:id`. 403 لو مش صاحب الطلب، 409 لو الطلب مقفول أو المتبرع اتأكّد قبل كده أو ملوش تعهد. التعديل اليدوي لـ `bagsCollected` لسه شغال ومطلق: لو عدّلت الرقم بإيدك بعد التأكيدات، التأكيد مش بيتحسب تاني.
-- في كل طلب: `selfReportedDonatedCount` (إقرارات متبرعين لسه من غير تأكيد) و`confirmedDonatedCount` (اللي صاحب الطلب أكّدهم). الاتنين منفصلين عن `bagsCollected` وعمرهم ما بيتجمعوا عليه تلقائي.
+- `GET /requests/:id/pledges` (صاحب الطلب) -> `[ { donorId, donorName, bloodType, status, createdAt, updatedAt } ]`. `status: "donated"` = إقرار من المتبرع ومش متحقق منه، ومبيغيّرش `bagsCollected`.
+- في كل طلب: `selfReportedDonatedCount` (عدد إقرارات المتبرعين). منفصل عن `bagsCollected` وعمره ما بيتجمع عليه تلقائي: صاحب الطلب هو اللي بيحدّث الرقم بإيده بـ `PATCH /requests/:id` (`bagsCollected` بين 0 و`bagsNeeded`) وهو اللي بيقفل الطلب.
 
 ## "هتبرع"
 

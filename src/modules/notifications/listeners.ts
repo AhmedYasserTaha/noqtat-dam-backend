@@ -87,32 +87,4 @@ export function registerNotificationListeners(
         'صاحب الطلب لغى الطلب (' + e.bloodType + ' · ' + e.hospitalName + ').'
     });
   });
-  events.on('request.confirmed', async (e) => {
-    await notify(e.recipients || [], {
-      type: 'pledge_update',
-      postId: e.id,
-      title: 'صاحب الطلب أكّد تبرعك',
-      body:
-        'شكرًا ليك. صاحب الطلب (' +
-        e.bloodType +
-        ' · ' +
-        e.hospitalName +
-        ') أكّد إنك تبرعت.'
-    });
-  });
-  events.on('request.covered', async (e) => {
-    await notify([e.authorId], {
-      type: 'request_status',
-      postId: e.id,
-      title: 'العدد المطلوب اكتمل',
-      body:
-        'عدد الأكياس بقى ' +
-        e.bagsCollected +
-        ' من ' +
-        e.bagsNeeded +
-        ' في طلبك (' +
-        e.bloodType +
-        '). لو خلصت، اقفل الطلب عشان يبطل يظهر للناس.'
-    });
-  });
 }

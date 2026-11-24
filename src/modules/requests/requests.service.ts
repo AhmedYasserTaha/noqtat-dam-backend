@@ -79,12 +79,8 @@ export function createRequestsService(deps: RequestDependencies) {
         const counts: Record<number, Record<string, number>> = { [row.id]: {} };
         for (const pledge of pledges) {
           const group = counts[row.id]!;
-          // donated = إقرار من المتبرع، confirmed = صاحب الطلب أكّد
-          const key =
-            pledge.status === 'donated' && pledge.confirmed_at
-              ? 'confirmed'
-              : pledge.status;
-          group[key] = (group[key] || 0) + 1;
+          // donated = إقرار من المتبرع بس، مش بيغيّر عدد الأكياس
+          group[pledge.status] = (group[pledge.status] || 0) + 1;
         }
         return requestOut(
           { ...row, author_name: names.get(row.author_id) || '' },
@@ -232,8 +228,7 @@ export function createRequestsService(deps: RequestDependencies) {
       const rows = await r.donations(userId);
       return rows.map((row) => ({
         requestId: row.id,
-        selfReported: !row.confirmed_at,
-        confirmedByRequester: !!row.confirmed_at,
+        selfReported: true,
         donatedAt: iso(row.donated_at),
         bloodType: row.blood_type,
         hospitalName: row.hospital_name,
@@ -324,48 +319,10 @@ export function createRequestsService(deps: RequestDependencies) {
           donorName: donor.name,
           bloodType: donor.blood_type,
           status: p.status,
-          confirmed: !!p.confirmed_at,
-          confirmedAt: iso(p.confirmed_at),
           createdAt: iso(p.created_at),
           updatedAt: iso(p.updated_at)
         };
       });
-    },
-    // صاحب الطلب يأكد إن المتبرع تبرّع فعلًا. بيزوّد العدد واحد (مرة واحدة لكل متبرع)
-    // ومبيقفلش الطلب لوحده: القفل قرار صاحب الطلب.
-    async confirmDonation(
-      id: string,
-      donorId: string,
-      user: UserRow,
-      countMode: 'add' | 'already_counted'
-    ) {
-      const row = await requireRequest(id);
-      author(row, user);
-      if (row.status !== 'open') throw new ConflictError('request is closed');
-      if (!/^\d+$/.test(donorId)) throw new ValidationError('invalid donorId');
-      const done = await transaction(async (query) => {
-        if (!(await r.confirmPledge(row.id, Number(donorId), query)))
-          return null;
-        // الاختيار صريح من صاحب الطلب: يضيفه على العدد، ولا العدد اللي كاتبه شامله بالفعل
-        return countMode === 'add'
-          ? r.addCollected(row.id, query)
-          : r.current(row.id, query);
-      });
-      if (!done)
-        throw new ConflictError('no unconfirmed pledge for this donor');
-      events.emit('request.confirmed', {
-        ...event(row, user, [Number(donorId)]),
-        bagsCollected: done.bags_collected
-      });
-      if (
-        done.bags_collected >= done.bags_needed &&
-        row.bags_collected < row.bags_needed
-      )
-        events.emit('request.covered', {
-          ...event(row, user, [row.author_id]),
-          bagsCollected: done.bags_collected
-        });
-      return get(row.id, user);
     },
     async pledge(id: string, user: UserRow) {
       const row = await requireRequest(id);

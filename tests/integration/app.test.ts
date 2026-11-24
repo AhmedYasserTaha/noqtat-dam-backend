@@ -1806,7 +1806,7 @@ test('donor alerts: exact blood type, same governorate, same district first, no 
   );
 });
 
-test('confirming a donation: counts once, keeps self-report separate, never closes the request', async (t) => {
+test('donor reports never change the count; only the requester sets it by hand', async (t) => {
   const api = await start();
   t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
@@ -1818,6 +1818,8 @@ test('confirming a donation: counts once, keeps self-report separate, never clos
     await api.post('/requests', requestBody(d, { bagsNeeded: 2 }), author.token)
   ).json();
   const id = r.id;
+  const get = async () =>
+    (await api.get('/requests/' + id, undefined, author.token)).json();
   await api.post('/requests/' + id + '/pledge', {}, d1.token);
   await api.post('/requests/' + id + '/pledge', {}, d2.token);
   await api.patch(
@@ -1826,143 +1828,75 @@ test('confirming a donation: counts once, keeps self-report separate, never clos
     d1.token
   );
 
-  let cur = await (
-    await api.get('/requests/' + id, undefined, author.token)
-  ).json();
+  // "هتبرع" و"اتبرعت" إقرارات بس: الرقم مبيتحركش
+  let cur = await get();
+  assert.equal(cur.onTheWayCount, 1);
   assert.equal(cur.selfReportedDonatedCount, 1);
-  assert.equal(cur.confirmedDonatedCount, 0);
-  // إقرار المتبرع لوحده مبيزودش رقم الأكياس
+  assert.equal(cur.confirmedDonatedCount, undefined);
   assert.equal(cur.bagsCollected, 0);
 
-  const confirm = (who: { token: string }, donorId: number) =>
-    api.post(
-      '/requests/' + id + '/pledges/' + donorId + '/confirm',
-      { countMode: 'add' },
-      who.token
-    );
-  // مش صاحب الطلب
-  assert.equal((await confirm(stranger, d1.user.id)).status, 403);
-  assert.equal((await confirm(author, 999999)).status, 409);
-  assert.equal((await confirm(author, d1.user.id)).status, 200);
-  cur = await (
-    await api.get('/requests/' + id, undefined, author.token)
-  ).json();
-  assert.equal(cur.bagsCollected, 1);
-  assert.equal(cur.selfReportedDonatedCount, 0);
-  assert.equal(cur.confirmedDonatedCount, 1);
-  // مرة تانية على نفس المتبرع: مفيش عدّ تاني
-  assert.equal((await confirm(author, d1.user.id)).status, 409);
-  cur = await (
-    await api.get('/requests/' + id, undefined, author.token)
-  ).json();
-  assert.equal(cur.bagsCollected, 1);
-
-  // المتبرع اللي لسه "في الطريق" ممكن صاحب الطلب يأكّده (المتبرع نسي يسجّل)
-  assert.equal((await confirm(author, d2.user.id)).status, 200);
-  cur = await (
-    await api.get('/requests/' + id, undefined, author.token)
-  ).json();
-  assert.equal(cur.bagsCollected, 2);
-  assert.equal(cur.status, 'open');
+  // مفيش مسار تأكيد لكل متبرع
+  assert.equal(
+    (
+      await api.post(
+        '/requests/' + id + '/pledges/' + d1.user.id + '/confirm',
+        { countMode: 'add' },
+        author.token
+      )
+    ).status,
+    404
+  );
   const pledges = await (
     await api.get('/requests/' + id + '/pledges', undefined, author.token)
   ).json();
-  assert.deepEqual(
-    pledges.map((p: { confirmed: boolean }) => p.confirmed),
-    [true, true]
+  assert.equal(pledges.length, 2);
+  assert.equal(pledges[0].confirmed, undefined);
+
+  // صاحب الطلب بس هو اللي بيعدّل الرقم، بين 0 والمطلوب
+  assert.equal(
+    (await api.patch('/requests/' + id, { bagsCollected: 1 }, stranger.token))
+      .status,
+    403
   );
-  await api.app.locals.settle();
-  const inbox = async (u: { token: string }) =>
-    (await api.get('/me/notifications', undefined, u.token)).json();
-  assert.equal((await inbox(d1)).items[0].type, 'pledge_update');
-  assert.ok(
-    (await inbox(author)).items.some(
-      (n: { title: string }) => n.title === 'العدد المطلوب اكتمل'
-    )
-  );
-  // التعديل اليدوي لسه شغال
   assert.equal(
     (await api.patch('/requests/' + id, { bagsCollected: 1 }, author.token))
       .status,
     200
   );
-  // وبعد القفل مفيش تأكيد
-  await api.patch('/requests/' + id, { status: 'fulfilled' }, author.token);
-  assert.equal((await confirm(author, d1.user.id)).status, 409);
-  // سجل تبرعات المتبرع بيفرّق بين إقرار ومؤكد
-  const mine = await (
-    await api.get('/me/donations', undefined, d1.token)
-  ).json();
-  assert.equal(mine[0].selfReported, false);
-  assert.equal(mine[0].confirmedByRequester, true);
-});
-
-test('manual count and per-donor confirmation: explicit choice, no guessing', async (t) => {
-  const api = await start();
-  t.after(() => api.close());
-  const d = await firstDistrict(api, 'EG13');
-  const author = await makeUser(api, '01012345678');
-  const d1 = await makeUser(api, '01212345678', { bloodType: 'B-' });
-  const d2 = await makeUser(api, '01512345678', { bloodType: 'B-' });
-  const d3 = await makeUser(api, '01012345679', { bloodType: 'B-' });
-  const id = (
-    await (
-      await api.post(
-        '/requests',
-        requestBody(d, { bagsNeeded: 3 }),
-        author.token
-      )
-    ).json()
-  ).id;
-  const get = async () =>
-    (await api.get('/requests/' + id, undefined, author.token)).json();
-  const confirm = (donorId: number, body: object = {}) =>
-    api.post(
-      '/requests/' + id + '/pledges/' + donorId + '/confirm',
-      body,
-      author.token
-    );
-  for (const u of [d1, d2, d3])
-    await api.post('/requests/' + id + '/pledge', {}, u.token);
-  // بدون اختيار صريح: مرفوض ومفيش أي تغيير
-  assert.equal((await confirm(d1.user.id)).status, 400);
-  assert.equal((await confirm(d1.user.id, { countMode: 'maybe' })).status, 400);
-  assert.equal((await get()).bagsCollected, 0);
-  assert.equal((await get()).confirmedDonatedCount, 0);
-  // الكاتب حسب d1 في الرقم بإيده (1)، فيختار already_counted: متأكّد من غير زيادة
-  await api.patch('/requests/' + id, { bagsCollected: 1 }, author.token);
+  assert.equal((await get()).bagsCollected, 1);
   assert.equal(
-    (await confirm(d1.user.id, { countMode: 'already_counted' })).status,
-    200
+    (await api.patch('/requests/' + id, { bagsCollected: 3 }, author.token))
+      .status,
+    400
+  );
+  assert.equal(
+    (await api.patch('/requests/' + id, { bagsCollected: -1 }, author.token))
+      .status,
+    400
   );
   assert.equal((await get()).bagsCollected, 1);
-  assert.equal((await get()).confirmedDonatedCount, 1);
-  // d2 مش محسوب: add بيزوّد
-  assert.equal((await confirm(d2.user.id, { countMode: 'add' })).status, 200);
-  assert.equal((await get()).bagsCollected, 2);
-  // تأكيد مكرر بأي اختيار: 409 ومفيش عدّ
-  assert.equal((await confirm(d2.user.id, { countMode: 'add' })).status, 409);
-  assert.equal(
-    (await confirm(d2.user.id, { countMode: 'already_counted' })).status,
-    409
+  // متبرع تاني يسجّل إقرار: الرقم لسه 1، والقفل بإيد صاحب الطلب
+  await api.patch(
+    '/requests/' + id + '/pledge',
+    { status: 'donated' },
+    d2.token
   );
-  assert.equal((await get()).bagsCollected, 2);
-  // طلبين متزامنين على نفس المتبرع: واحد بس ينجح
-  const [x, y] = await Promise.all([
-    confirm(d3.user.id, { countMode: 'add' }),
-    confirm(d3.user.id, { countMode: 'add' })
-  ]);
-  assert.deepEqual([x.status, y.status].sort(), [200, 409]);
-  assert.equal((await get()).bagsCollected, 3);
-  assert.equal((await get()).confirmedDonatedCount, 3);
-  // العدد مكتمل: add مبيعدّيش المطلوب، والتعديل اليدوي لسه مطلق
+  cur = await get();
+  assert.equal(cur.bagsCollected, 1);
+  assert.equal(cur.selfReportedDonatedCount, 2);
   assert.equal(
     (await api.patch('/requests/' + id, { bagsCollected: 2 }, author.token))
       .status,
     200
   );
-  assert.equal((await get()).bagsCollected, 2);
-  assert.equal((await get()).confirmedDonatedCount, 3);
+  cur = await get();
+  assert.equal(cur.bagsCollected, 2);
+  assert.equal(cur.status, 'open');
+  // سجل تبرعات المتبرع إقرار منه بس
+  const mine = await (
+    await api.get('/me/donations', undefined, d1.token)
+  ).json();
+  assert.equal(mine[0].selfReported, true);
 });
 
 test('requester follow-up reminders: right trigger, once per day, capped, closed requests skipped', async (t) => {
@@ -2017,6 +1951,11 @@ test('requester follow-up reminders: right trigger, once per day, capped, closed
   const base = Date.now();
   await api.pool.query(
     "UPDATE pledges SET updated_at = now() - interval '13 hours' WHERE post_id = $1",
+    [r2.id]
+  );
+  // الإقرار جه بعد آخر تحديث للعدد (الطلب اتعمل من يومين ومحدّش عدّل فيه)
+  await api.pool.query(
+    "UPDATE posts SET created_at = now() - interval '2 days' WHERE id = $1",
     [r2.id]
   );
   assert.equal(await run(new Date(base)), 1);

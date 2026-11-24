@@ -25,7 +25,6 @@ export interface PledgeRow {
   status: string;
   created_at: Date;
   updated_at: Date;
-  confirmed_at: Date | null;
 }
 export type RequestWrite = Partial<
   Omit<RequestRow, 'id' | 'author_name' | 'created_at' | 'updated_at'>

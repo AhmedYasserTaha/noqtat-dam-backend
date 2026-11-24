@@ -120,7 +120,7 @@ export function createRequestsRepository(q: Query) {
         )
       ).rows;
     },
-    // الطلبات المفتوحة + إقرارات التبرع اللي لسه من غير تأكيد (للتذكيرات)
+    // الطلبات المفتوحة + إقرارات التبرع اللي جت بعد آخر تحديث لعدد الأكياس (للتذكيرات)
     async openForFollowup(query = q) {
       const posts = (
         await query<RequestRow>(
@@ -131,17 +131,17 @@ export function createRequestsRepository(q: Query) {
       const pending = (
         await query<{
           post_id: number;
-          unconfirmed: string | number;
+          reported: string | number;
           oldest: Date;
         }>(
-          "SELECT post_id, count(*) AS unconfirmed, min(updated_at) AS oldest FROM pledges WHERE status = 'donated' AND confirmed_at IS NULL GROUP BY post_id"
+          "SELECT pl.post_id, count(*) AS reported, min(pl.updated_at) AS oldest FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.status = 'donated' AND pl.updated_at > COALESCE(p.updated_at, p.created_at) GROUP BY pl.post_id"
         )
       ).rows;
       const byPost = new Map(pending.map((row) => [row.post_id, row]));
       return posts.map((post) => ({
         ...post,
-        unconfirmed: Number(byPost.get(post.id)?.unconfirmed ?? 0),
-        oldest_unconfirmed: byPost.get(post.id)?.oldest ?? null
+        reported: Number(byPost.get(post.id)?.reported ?? 0),
+        oldest_reported: byPost.get(post.id)?.oldest ?? null
       }));
     },
     async owned(userId: number, query = q) {
@@ -155,9 +155,9 @@ export function createRequestsRepository(q: Query) {
     async donations(userId: number, query = q) {
       return (
         await query<
-          RequestRow & { donated_at: Date; confirmed_at: Date | null }
+          RequestRow & { donated_at: Date }
         >(
-          "SELECT p.*, pl.updated_at AS donated_at, pl.confirmed_at AS confirmed_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated' ORDER BY pl.updated_at DESC LIMIT 100",
+          "SELECT p.*, pl.updated_at AS donated_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated' ORDER BY pl.updated_at DESC LIMIT 100",
           [userId]
         )
       ).rows;
@@ -239,26 +239,6 @@ export function createRequestsRepository(q: Query) {
           )
         ).rows.length > 0
       );
-    },
-    // صاحب الطلب بيأكد إن المتبرع تبرّع فعلًا. مرة واحدة بس لكل متبرع.
-    async confirmPledge(id: number, donorId: number, query = q) {
-      return (
-        (
-          await query<{ donor_id: number }>(
-            "UPDATE pledges SET status = 'donated', confirmed_at = now(), updated_at = now() WHERE post_id = $1 AND donor_id = $2 AND confirmed_at IS NULL AND status IN ('on_the_way','donated') RETURNING donor_id",
-            [id, donorId]
-          )
-        ).rows.length > 0
-      );
-    },
-    // بيزوّد عدد الأكياس واحد، ومش بيعدّي المطلوب
-    async addCollected(id: number, query = q) {
-      return (
-        await query<{ bags_collected: number; bags_needed: number }>(
-          'UPDATE posts SET bags_collected = CASE WHEN bags_collected < bags_needed THEN bags_collected + 1 ELSE bags_collected END, updated_at = now() WHERE id = $1 RETURNING bags_collected, bags_needed',
-          [id]
-        )
-      ).rows[0]!;
     },
     async current(id: number, query = q) {
       return (

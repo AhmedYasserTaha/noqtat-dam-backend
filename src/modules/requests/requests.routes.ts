@@ -1,7 +1,6 @@
 import type { Request as HttpRequest } from 'express';
 import type { Express, RequestHandler, Request } from 'express';
 import {
-  confirmBodySchema,
   requestBodySchema,
   requestUpdateSchema,
   requestQuerySchema,
@@ -97,20 +96,6 @@ export function mountRequests(
       res
     ) => {
       res.json(await service.pledges(idSchema.parse(req.params).id, req.user));
-    }
-  );
-  app.post(
-    '/requests/:id/pledges/:donorId/confirm',
-    auth,
-    async (
-      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
-      res
-    ) => {
-      const { id, donorId } = req.params as Record<string, string>;
-      const { countMode } = confirmBodySchema.parse(req.body || {});
-      res.json(
-        await service.confirmDonation(id!, donorId!, req.user, countMode)
-      );
     }
   );
   app.post(
