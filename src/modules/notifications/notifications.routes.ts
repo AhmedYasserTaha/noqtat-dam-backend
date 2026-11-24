@@ -1,5 +1,6 @@
 import type { Request as HttpRequest } from 'express';
 import type { Express, RequestHandler } from 'express';
+import { langOf } from '../../i18n/messages';
 import type { NotificationsService } from './notifications.service';
 import {
   notificationsQuerySchema,
@@ -20,7 +21,8 @@ export function mountNotifications(
       res.json(
         await service.list(
           req.user.id,
-          notificationsQuerySchema.parse(req.query)
+          notificationsQuerySchema.parse(req.query),
+          langOf(req)
         )
       );
     }
