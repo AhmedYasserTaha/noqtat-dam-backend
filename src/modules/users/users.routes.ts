@@ -6,6 +6,7 @@ import {
   changePasswordSchema,
   fcmTokenSchema
 } from './users.schema';
+import { pageQuerySchema } from '../requests/requests.schema';
 export function mountUsers(
   app: Express,
   auth: RequestHandler,
@@ -70,7 +71,7 @@ export function mountUsers(
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res
     ) => {
-      res.json(await service.donations(req.user.id));
+      res.json(await service.donations(req.user.id, pageQuerySchema.parse(req.query)));
     }
   );
   app.delete(
