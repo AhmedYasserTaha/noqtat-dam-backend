@@ -18,3 +18,7 @@ test('events catch listener failures and settle without rejecting the publisher'
 import {createPostsService} from '../../src/modules/posts/posts.service';
 import {createPostsRepository} from '../../src/modules/posts/posts.repository';
 test('posts service prevents deleting another author post',async()=>{const service=createPostsService({repository:{...createPostsRepository(unexpected),find:async()=>({id:1,author_id:2,author_name:'other',text:'hello',created_at:new Date()})},users:{byIds:async()=>[],notificationRecipients:async()=>[]},transaction:unexpected,hiddenIds:async()=>[],removeReports:unexpected});await assert.rejects(service.remove('1',user),ForbiddenError);});
+
+import {createNotificationsService} from '../../src/modules/notifications/notifications.service';
+import {createNotificationsRepository} from '../../src/modules/notifications/notifications.repository';
+test('notifications service stores inbox messages when push is disabled',async()=>{const recipients:number[]=[];const service=createNotificationsService({...createNotificationsRepository(unexpected),insert:async(id)=>{recipients.push(id);}},{tokens:async()=>[],clearToken:async()=>{}},null);await service.notify([1,2],{type:'new_request',postId:1,title:'test',body:'test'});assert.deepEqual(recipients,[1,2]);});

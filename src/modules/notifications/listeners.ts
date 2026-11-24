@@ -1,7 +1,7 @@
 import type {Events} from '../../events';
 import type {UsersService} from '../users/users.service';
 export interface NotificationMessage {type:string;postId:number;title:string;body:string;}
-export function registerNotificationListeners(events:Events,users:UsersService,notify:(ids:number[],message:NotificationMessage)=>Promise<void>){
+export function registerNotificationListeners(events:Events,users:Pick<UsersService,"notificationRecipients">,notify:(ids:number[],message:NotificationMessage)=>Promise<void>){
  events.on('request.created',async e=>{await notify(await users.notificationRecipients(e.governorateId,e.authorId),{type:'new_request',postId:e.id,title:'??? ?? ???? ?? ???????',body:e.bloodType+' ? '+e.bagsNeeded+' ????? ? '+e.hospitalName});});
  events.on('request.pledged',async e=>{await notify([e.authorId],{type:'pledge',postId:e.id,title:'?? ?????? ?????',body:e.actorName+' ??? ??????? ??? ???? ('+e.bloodType+' ? '+e.hospitalName+').'});});
  events.on('request.donated',async e=>{await notify([e.authorId],{type:'pledge_update',postId:e.id,title:'????? ???? ??? ?????',body:e.actorName+' ???? ????? ??? ????? ????? ('+e.bloodType+'). ?? ????? ??? ??? ????? ???.'});});

@@ -9,7 +9,7 @@ import type { RequestsRepository } from './requests.repository';
 import type { RequestBody, RequestUpdate, RequestQuery } from './requests.schema';
 import { validateLocation } from './requests.schema';
 import type { RequestRow, RequestWrite } from './requests.types';
-export interface RequestDependencies { repository:RequestsRepository; users:UsersService; transaction:Transaction; events:Events; hiddenIds(userId:number):Promise<number[]>; removeReports(id:number,query:Query):Promise<void>; removeNotifications(id:number,query:Query):Promise<void>; }
+export interface RequestDependencies { repository:RequestsRepository; users:Pick<UsersService,"byIds" | "notificationRecipients">; transaction:Transaction; events:Events; hiddenIds(userId:number):Promise<number[]>; removeReports(id:number,query:Query):Promise<void>; removeNotifications(id:number,query:Query):Promise<void>; }
 export function createRequestsService(deps:RequestDependencies){
  const {repository:r,users,transaction,events}=deps;
  async function requireRequest(id:string|number,query?:Query){const row=await r.find(id,query);if(!row)throw new NotFoundError('request not found');return row;}

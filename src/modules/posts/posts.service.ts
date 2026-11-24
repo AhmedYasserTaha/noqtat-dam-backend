@@ -6,7 +6,7 @@ import type {UsersService} from '../users/users.service';
 import type {PostRow} from './posts.types';
 import type {PostBody,Reaction,PostsQuery} from './posts.schema';
 import type {PostsRepository} from './posts.repository';
-export interface PostDependencies{repository:PostsRepository;users:UsersService;transaction:Transaction;hiddenIds(userId:number):Promise<number[]>;removeReports(id:number,query:Query):Promise<void>;}
+export interface PostDependencies{repository:PostsRepository;users:Pick<UsersService,"byIds" | "notificationRecipients">;transaction:Transaction;hiddenIds(userId:number):Promise<number[]>;removeReports(id:number,query:Query):Promise<void>;}
 export function createPostsService({repository:r,users,transaction,hiddenIds,removeReports}:PostDependencies){
  async function requirePost(id:string|number){const row=await r.find(id);if(!row)throw new NotFoundError('post not found');return row;}
  async function decorate(rows:PostRow[],viewerId:number){const authors=await users.byIds([...new Set(rows.map(row=>row.author_id))]);return Promise.all(rows.map(async row=>{const reactions=await r.reactions(row.id);const counts={[row.id]:{like:reactions.filter(v=>v.value===1).length,dislike:reactions.filter(v=>v.value===-1).length}};const mine:Record<number,string>={};const reaction=reactions.find(v=>v.user_id===viewerId);if(reaction)mine[row.id]=reaction.value===1?'like':'dislike';return postOut({...row,author_name:authors.find(a=>a.id===row.author_id)?.name||''},{viewerId,counts,mine});}));}
