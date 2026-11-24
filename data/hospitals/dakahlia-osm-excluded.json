@@ -97,5 +97,19 @@
   "lat": 31.435574,
   "lon": 31.558959,
   "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "way/587301910",
+  "name": "المستشفى الدولي",
+  "lat": 31.031748,
+  "lon": 31.390572,
+  "reason": "generic name \"المستشفى الدولي\", could not tell which hospital it is, excluded"
+ },
+ {
+  "id": "way/982219316",
+  "name": "مستشفي التكامل الصحي",
+  "lat": 30.808327,
+  "lon": 31.273555,
+  "reason": "could not confirm this hospital exists in Aga from any independent source, excluded"
  }
 ]

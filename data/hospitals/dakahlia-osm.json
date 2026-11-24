@@ -4,8 +4,8 @@
   "nameEn": "Al Senblawain General Hospital",
   "governorateId": "EG12",
   "districtId": "EG1205",
-  "latitude": 30.890308,
-  "longitude": 31.460137,
+  "latitude": 30.890314,
+  "longitude": 31.460073,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/952607175"
  },
@@ -14,20 +14,10 @@
   "nameEn": "Mansoura Military Hospital",
   "governorateId": "EG12",
   "districtId": "EG1203",
-  "latitude": 31.02009,
-  "longitude": 31.395963,
+  "latitude": 31.020294,
+  "longitude": 31.395984,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/579435682"
- },
- {
-  "nameAr": "المستشفى الدولي",
-  "nameEn": "International Hospital",
-  "governorateId": "EG12",
-  "districtId": "EG1201",
-  "latitude": 31.031748,
-  "longitude": 31.390572,
-  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
-  "sourceRef": "way/587301910"
  },
  {
   "nameAr": "مستشفى الأهرام التخصصي",
@@ -54,8 +44,8 @@
   "nameEn": null,
   "governorateId": "EG12",
   "districtId": "EG1201",
-  "latitude": 31.032597,
-  "longitude": 31.372819,
+  "latitude": 31.032468,
+  "longitude": 31.372916,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/772347551"
  },
@@ -64,20 +54,10 @@
   "nameEn": "Mansheyat Al-Ikhwa Charity Hospital",
   "governorateId": "EG12",
   "districtId": "EG1204",
-  "latitude": 30.930123,
-  "longitude": 31.361817,
+  "latitude": 30.930253,
+  "longitude": 31.361895,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/143901025"
- },
- {
-  "nameAr": "مستشفي التكامل الصحي",
-  "nameEn": null,
-  "governorateId": "EG12",
-  "districtId": "EG1204",
-  "latitude": 30.808327,
-  "longitude": 31.273555,
-  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
-  "sourceRef": "way/982219316"
  },
  {
   "nameAr": "مستشفى التكامل بميت محسن",
@@ -104,8 +84,8 @@
   "nameEn": "Hospital of Ophthalmology",
   "governorateId": "EG12",
   "districtId": "EG1203",
-  "latitude": 31.044082,
-  "longitude": 31.365008,
+  "latitude": 31.044047,
+  "longitude": 31.364949,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/1244830060"
  },
@@ -114,8 +94,8 @@
   "nameEn": null,
   "governorateId": "EG12",
   "districtId": "EG1214",
-  "latitude": 31.164888,
-  "longitude": 31.765583,
+  "latitude": 31.16493,
+  "longitude": 31.765606,
   "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
   "sourceRef": "way/805590631"
  }
