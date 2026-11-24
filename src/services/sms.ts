@@ -3,7 +3,7 @@
 //   twilio  بيحتاج TWILIO_ACCOUNT_SID و TWILIO_AUTH_TOKEN و TWILIO_FROM (رقم أو Sender ID).
 //           ده حساب مدفوع عند Twilio ولازم تتأكد إنه بيبعت لأرقام مصر. الكود مش متجرّب على Twilio حقيقي.
 // مزوّد تاني؟ ضيف فرع جديد هنا. أي فشل بيرمي Error والسيرفر بيسجله من غير ما يكشف إن الرقم مسجّل.
-async function sendSms(phone, text, env = process.env, fetchImpl = fetch) {
+export async function sendSms(phone: string, text: string, env: NodeJS.ProcessEnv = process.env, fetchImpl: typeof fetch = fetch) {
   const provider = (env.SMS_PROVIDER || '').toLowerCase();
   if (provider === 'twilio') {
     const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM: from } = env;
@@ -25,4 +25,4 @@ async function sendSms(phone, text, env = process.env, fetchImpl = fetch) {
   console.log('[sms:dev] to ' + phone + ': ' + text);
 }
 
-module.exports = { sendSms };
+

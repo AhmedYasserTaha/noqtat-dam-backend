@@ -4,15 +4,17 @@
 //   2) حط FIREBASE_SERVICE_ACCOUNT_JSON (محتوى ملف service account كامل) أو
 //      GOOGLE_APPLICATION_CREDENTIALS (مسار الملف) في البيئة.
 // الكود ده متجرّب بـ mock بس، مش على Firebase حقيقي.
-let cached;
+import { cert, applicationDefault, initializeApp, getApps } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
+export interface PushMessage { title: string; body: string; data?: Record<string, string | number>; }
+export interface PushSender { send(tokens: string[], message: PushMessage): Promise<string[]>; }
+let cached: PushSender | null | undefined;
 
-function createPush(env = process.env, log = console) {
+export function createPush(env: NodeJS.ProcessEnv = process.env, log: Pick<Console, "log" | "error"> = console): PushSender | null {
   if (cached !== undefined && env === process.env) return cached;
-  let sender = null;
+  let sender: PushSender | null = null;
   if (env.FIREBASE_SERVICE_ACCOUNT_JSON || env.GOOGLE_APPLICATION_CREDENTIALS) {
     try {
-      const { cert, applicationDefault, initializeApp, getApps } = require('firebase-admin/app');
-      const { getMessaging } = require('firebase-admin/messaging');
       const credential = env.FIREBASE_SERVICE_ACCOUNT_JSON
         ? cert(JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON))
         : applicationDefault();
@@ -21,7 +23,7 @@ function createPush(env = process.env, log = console) {
       sender = {
         // بيرجّع التوكنات اللي FCM قال إنها مش صالحة عشان نمسحها
         async send(tokens, { title, body, data = {} }) {
-          const dead = [];
+          const dead: string[] = [];
           for (let i = 0; i < tokens.length; i += 500) {
             const chunk = tokens.slice(i, i + 500);
             const res = await messaging.sendEachForMulticast({
@@ -33,7 +35,7 @@ function createPush(env = process.env, log = console) {
             res.responses.forEach((r, idx) => {
               const code = r.error && r.error.code;
               if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
-                dead.push(chunk[idx]);
+                if (chunk[idx]) dead.push(chunk[idx]);
               }
             });
           }
@@ -42,7 +44,7 @@ function createPush(env = process.env, log = console) {
       };
       log.log('[push] FCM enabled');
     } catch (err) {
-      log.error('[push] FCM setup failed, push disabled: ' + err.message);
+      log.error('[push] FCM setup failed, push disabled: ' + (err instanceof Error ? err.message : String(err)));
     }
   } else {
     log.log('[push] FCM not configured: notifications go to the in-app inbox only');
@@ -51,4 +53,4 @@ function createPush(env = process.env, log = console) {
   return sender;
 }
 
-module.exports = { createPush };
+
