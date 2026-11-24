@@ -1,3 +1,4 @@
+import { parsePage, toPaged, wantsPage, type PageInput } from '../../shared/pagination';
 import { ValidationError } from '../../errors';
 import { validate } from '../locations/service';
 import type { HospitalsRepository } from './hospitals.repository';
@@ -18,12 +19,14 @@ export function hospitalOut(h: HospitalRow) {
 }
 export function createHospitalsService(repository: HospitalsRepository) {
   return {
-    async list(governorateId: string, districtId?: string) {
+    async list(governorateId: string, districtId?: string, input: PageInput = {}) {
       const error = validate(governorateId, districtId ?? null);
       if (error) throw new ValidationError(error);
-      return (await repository.list(governorateId, districtId)).map(
-        hospitalOut
-      );
+      const page = wantsPage(input) ? parsePage(input) : undefined;
+      const rows = await repository.list(governorateId, districtId, page);
+      if (!page) return rows.map(hospitalOut);
+      const paged = toPaged(rows, page);
+      return { ...paged, items: paged.items.map(hospitalOut) };
     },
     byIds: repository.byIds,
     async find(id: number) {
