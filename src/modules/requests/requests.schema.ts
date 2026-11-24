@@ -71,7 +71,7 @@ export const requestQuerySchema = z.object({
 });
 export const mineQuerySchema = z.object({
   tab: z
-    .enum(['active', 'completed', 'cancelled'], { error: 'invalid tab' })
+    .enum(['all', 'active', 'completed', 'cancelled'], { error: 'invalid tab' })
     .default('active')
 });
 export const idSchema = z.object({ id: z.string() });

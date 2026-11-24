@@ -222,9 +222,11 @@ export function createRequestsRepository(q: Query) {
     },
     async mine(userId: number, tab: string, query = q) {
       const params: unknown[] = [userId];
-      if (tab !== 'completed') params.push(new Date());
+        if (tab === 'active' || tab === 'cancelled') params.push(new Date());
       const cond =
-        tab === 'active'
+          tab === 'all'
+            ? '1=1'
+            : tab === 'active'
           ? "p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $2)"
           : tab === 'completed'
             ? "p.status = 'fulfilled'"

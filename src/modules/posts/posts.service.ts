@@ -102,6 +102,15 @@ export function createPostsService({
         nextBefore: rows.length === limit ? rows.at(-1)!.id : null
       };
     },
+    async update(id: string, body: PostBody, user: UserRow) {
+      const row = await requirePost(id);
+      if (row.author_id !== user.id) throw new ForbiddenError('not your post');
+      const updated = await transaction((query) =>
+        r.update(row.id, user.id, body.text.trim(), query)
+      );
+      if (!updated) throw new NotFoundError('post not found');
+      return get(row.id, user);
+    },
     async remove(id: string, user: UserRow) {
       const row = await requirePost(id);
       if (row.author_id !== user.id) throw new ForbiddenError('not your post');

@@ -46,6 +46,22 @@ export function mountPosts(
       res.json(await service.get(idSchema.parse(req.params).id, req.user));
     }
   );
+  app.patch(
+    '/posts/:id',
+    auth,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      res.json(
+        await service.update(
+          idSchema.parse(req.params).id,
+          postBodySchema.parse(req.body || {}),
+          req.user
+        )
+      );
+    }
+  );
   app.delete(
     '/posts/:id',
     auth,

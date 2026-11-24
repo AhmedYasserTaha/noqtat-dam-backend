@@ -161,6 +161,14 @@ export function createPostsRepository(q: Query) {
           [postId, userId, value]
         );
     },
+    async update(id: number, authorId: number, text: string, query = q) {
+      return (
+        await query<{ id: number }>(
+          "UPDATE posts SET text = $1 WHERE id = $2 AND author_id = $3 AND type = 'normal' RETURNING id",
+          [text, id, authorId]
+        )
+      ).rows.length > 0;
+    },
     async remove(id: number, query = q) {
       await query('DELETE FROM post_reactions WHERE post_id = $1', [id]);
       await query("DELETE FROM posts WHERE id = $1 AND type = 'normal'", [id]);

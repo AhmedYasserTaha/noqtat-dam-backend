@@ -48,7 +48,7 @@ request:
 
 - `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request
 - `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&cursor=` -> `{ items, nextCursor, nextBefore }`. المفتوحة بس، العاجل الأول وبعدين الأحدث، من غير اللي بلّغت عنه. للصفحة اللي بعدها ابعت `cursor=<nextCursor>` (شكله `0-123` أو `1-45`)، و`null` يعني خلصت. `before` (آخر id) قديم وممكن يفوّت طلبات بسبب ترتيب "العاجل الأول"، استخدم `cursor`.
-- `GET /requests/mine?tab=active|completed|cancelled` -> `{ items }`
+- `GET /requests/mine?tab=all|active|completed|cancelled` -> `{ items }`. `all` يرجّع كل حالات طلبات المستخدم فقط، بما فيها المنتهية، بحد أقصى 100 طلب والأحدث أولًا. الافتراضي `active`.
 - `GET /requests/:id`
 - `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
 - `DELETE /requests/:id` (صاحب الطلب)
@@ -66,6 +66,7 @@ request:
 - `POST /posts` `{ text }` (حتى 1000 حرف) -> منشور (201)
 - `GET /posts?limit=&before=` -> `{ items, nextBefore }` (من غير اللي بلّغت عنه)
 - `GET /posts/:id`
+- `PATCH /posts/:id` `{ text }` -> المنشور بعد التعديل، بنفس شكل الرد أعلاه. لصاحب المنشور فقط؛ النص غير فارغ وحتى 1000 حرف، والتفاعلات وتاريخ الإنشاء لا تتغير.
 - `DELETE /posts/:id` (صاحب المنشور)
 - `PUT /posts/:id/reaction` `{ reaction: "like" | "dislike" | null }` -> المنشور بعد التحديث. `null` بيشيل تفاعلك. 404 لو الـ id مش منشور عادي (يعني طلب دم).
 

@@ -1445,3 +1445,59 @@ test('account deletion also clears reactions, reports and notifications', async 
   assert.equal((await api.get('/me', undefined, b.token)).status, 200);
   assert.equal((await api.del('/me', undefined, b.token)).status, 200);
 });
+
+
+test('my requests: all includes every status and only the authenticated author', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const district = await firstDistrict(api, 'EG13');
+  const owner = await makeUser(api, '01012345678');
+  const other = await makeUser(api, '01112345678');
+  const ids: number[] = [];
+  for (const status of ['open', 'fulfilled', 'cancelled', 'expired']) {
+    const response = await api.post('/requests', requestBody(district), owner.token);
+    assert.equal(response.status, 201);
+    const row = await response.json();
+    ids.push(row.id);
+    if (status === 'expired') await api.pool.query('UPDATE posts SET deadline = $1 WHERE id = $2', [new Date(Date.now() - 60000), row.id]);
+    else if (status !== 'open') assert.equal((await api.patch('/requests/' + row.id, { status }, owner.token)).status, 200);
+  }
+  await api.post('/requests', requestBody(district), other.token);
+  const response = await api.get('/requests/mine?tab=all', undefined, owner.token);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.items.map((row: {id:number}) => row.id), [...ids].reverse());
+  assert.deepEqual(data.items.map((row: {status:string}) => row.status), ['expired', 'cancelled', 'fulfilled', 'open']);
+  const active = await (await api.get('/requests/mine', undefined, owner.token)).json();
+  assert.deepEqual(active.items.map((row: {id:number}) => row.id), [ids[0]]);
+  assert.equal((await api.get('/requests/mine?tab=unknown', undefined, owner.token)).status, 400);
+});
+
+
+test('post editing: owner only, validated text, reactions preserved', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const owner = await makeUser(api, '01012345678');
+  const other = await makeUser(api, '01112345678');
+  const post = await (await api.post('/posts', { text: 'original' }, owner.token)).json();
+  await api.put('/posts/' + post.id + '/reaction', { reaction: 'like' }, other.token);
+  assert.equal((await api.patch('/posts/' + post.id, { text: 'blocked' }, other.token)).status, 403);
+  assert.equal((await api.patch('/posts/' + post.id, { text: 'blocked' })).status, 401);
+  for (const body of [{}, { text: '' }, { text: '  ' }, { text: 'x'.repeat(1001) }, { text: 12 }]) {
+    assert.equal((await api.patch('/posts/' + post.id, body, owner.token)).status, 400);
+  }
+  const response = await api.patch('/posts/' + post.id, { text: '  edited  ', authorId: other.user.id }, owner.token);
+  assert.equal(response.status, 200);
+  const edited = await response.json();
+  assert.equal(edited.text, 'edited');
+  assert.equal(edited.authorId, owner.user.id);
+  assert.equal(edited.likes, 1);
+  assert.equal(edited.createdAt, post.createdAt);
+  assert.deepEqual(Object.keys(edited).sort(), Object.keys(post).sort());
+  assert.equal((await (await api.get('/posts/' + post.id, undefined, other.token)).json()).myReaction, 'like');
+  assert.equal((await api.patch('/posts/invalid', { text: 'edit' }, owner.token)).status, 404);
+  assert.equal((await api.patch('/posts/999999', { text: 'edit' }, owner.token)).status, 404);
+  const district = await firstDistrict(api, 'EG13');
+  const request = await (await api.post('/requests', requestBody(district), owner.token)).json();
+  assert.equal((await api.patch('/posts/' + request.id, { text: 'edit' }, owner.token)).status, 404);
+});
