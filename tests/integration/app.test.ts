@@ -948,7 +948,8 @@ test('migrations are additive and safe to run again on a database that already h
     '001_reactions_reports_notifications.sql',
     '001_token_version.sql',
     '002_hospitals.sql',
-    '003_followups.sql'
+    '003_followups.sql',
+    '004_count_edited_at.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -1895,6 +1896,80 @@ test('confirming a donation: counts once, keeps self-report separate, never clos
   ).json();
   assert.equal(mine[0].selfReported, false);
   assert.equal(mine[0].confirmedByRequester, true);
+});
+
+test('manual count and per-donor confirmation never double count', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678');
+  const d1 = await makeUser(api, '01212345678', { bloodType: 'B-' });
+  const d2 = await makeUser(api, '01512345678', { bloodType: 'B-' });
+  const d3 = await makeUser(api, '01012345679', { bloodType: 'B-' });
+  const id = (
+    await (
+      await api.post(
+        '/requests',
+        requestBody(d, { bagsNeeded: 3 }),
+        author.token
+      )
+    ).json()
+  ).id;
+  const wait = () => new Promise((res) => setTimeout(res, 30));
+  const get = async () =>
+    (await api.get('/requests/' + id, undefined, author.token)).json();
+  const pledges = async () =>
+    (
+      await api.get('/requests/' + id + '/pledges', undefined, author.token)
+    ).json();
+  const confirm = (donorId: number) =>
+    api.post(
+      '/requests/' + id + '/pledges/' + donorId + '/confirm',
+      {},
+      author.token
+    );
+  // d1 بيقرّ بالتبرع، وبعده صاحب الطلب يكتب العدد 1 بإيده (حاسب d1)
+  await api.post('/requests/' + id + '/pledge', {}, d1.token);
+  await api.patch(
+    '/requests/' + id + '/pledge',
+    { status: 'donated' },
+    d1.token
+  );
+  await wait();
+  // تعديل بنفس القيمة (0) مبيعتبرش عدّ يدوي
+  await api.patch('/requests/' + id, { bagsCollected: 0 }, author.token);
+  let ps = await pledges();
+  assert.equal(ps[0].addsToCount, true);
+  await api.patch('/requests/' + id, { bagsCollected: 1 }, author.token);
+  await wait();
+  ps = await pledges();
+  assert.equal(ps[0].addsToCount, false);
+  assert.equal((await confirm(d1.user.id)).status, 200);
+  assert.equal((await get()).bagsCollected, 1);
+  assert.equal((await get()).confirmedDonatedCount, 1);
+  // d2 بيقرّ بعد التعديل اليدوي: التأكيد بيزوّد
+  await api.post('/requests/' + id + '/pledge', {}, d2.token);
+  await api.patch(
+    '/requests/' + id + '/pledge',
+    { status: 'donated' },
+    d2.token
+  );
+  ps = await pledges();
+  assert.equal(
+    ps.find((p: { donorId: number }) => p.donorId === d2.user.id).addsToCount,
+    true
+  );
+  assert.equal((await confirm(d2.user.id)).status, 200);
+  assert.equal((await get()).bagsCollected, 2);
+  // تأكيد مكرر: لا زيادة
+  assert.equal((await confirm(d2.user.id)).status, 409);
+  assert.equal((await get()).bagsCollected, 2);
+  // التعديل اليدوي بعد التأكيد مطلق
+  await api.patch('/requests/' + id, { bagsCollected: 3 }, author.token);
+  await api.post('/requests/' + id + '/pledge', {}, d3.token);
+  assert.equal((await confirm(d3.user.id)).status, 200);
+  assert.equal((await get()).bagsCollected, 3);
+  assert.equal((await get()).confirmedDonatedCount, 3);
 });
 
 test('requester follow-up reminders: right trigger, once per day, capped, closed requests skipped', async (t) => {

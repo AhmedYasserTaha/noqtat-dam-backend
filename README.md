@@ -43,7 +43,7 @@
 1. خد نسخة احتياطية: `pg_dump noqtat_dam > backup.sql`
 2. `git pull` -> `npm install` -> `npm run build` -> `npm start`
 
-الترحيل `migrations/*.sql` إضافات بس (`003_followups.sql` بيضيف عمود `confirmed_at` على التعهدات و`updated_at` على الطلبات وجدول `request_followups`، من غير حذف أو تعديل لبياناتك)؛ `001_*.sql` إضافات بس (`CREATE TABLE IF NOT EXISTS` لجداول التفاعلات والبلاغات والإشعارات).
+الترحيل `migrations/*.sql` إضافات بس (`003_followups.sql` بيضيف عمود `confirmed_at` على التعهدات و`updated_at` على الطلبات وجدول `request_followups`؛ و`004_count_edited_at.sql` بيضيف عمود `count_edited_at` على الطلبات، من غير حذف أو تعديل لبياناتك)؛ `001_*.sql` إضافات بس (`CREATE TABLE IF NOT EXISTS` لجداول التفاعلات والبلاغات والإشعارات).
 مبيمسحش ولا بيعدّل أي جدول أو صف موجود. اتجرّب على PostgreSQL حقيقي على قاعدة فيها مستخدم قديم.
 
 **لو الترحيل فشل:** كل ملف بيتشغّل داخل transaction، فأي خطأ بيرجّع كل حاجة زي ما كانت، والسيرفر بيطبع الخطأ ويقف (مش بيفتح على قاعدة نصف مترحّلة). صلّح السبب وشغّله تاني.
