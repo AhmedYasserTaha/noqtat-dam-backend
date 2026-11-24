@@ -18,7 +18,11 @@ function verifyPassword(password: string, stored: string) {
 }
 
 function signToken(userId: number, version = 0) {
-  return jwt.sign({ sub: String(userId), ver: version }, process.env.JWT_SECRET!, { expiresIn: '30d' });
+  return jwt.sign(
+    { sub: String(userId), ver: version },
+    process.env.JWT_SECRET!,
+    { expiresIn: '30d' }
+  );
 }
 
 // رقم موبايل مصري: 010 1234 5678 / +20 10 1234 5678 / 0020...  -> 01012345678
@@ -32,7 +36,9 @@ function normalizePhone(input: unknown) {
   return /^01[0125]\d{8}$/.test(p) ? p : null;
 }
 
-function authRequired(pool: Pick<Database, "query">): RequestHandler {
+function authRequired(users: {
+  find(id: number): Promise<UserRow | null>;
+}): RequestHandler {
   return async (req, res, next) => {
     try {
       const header = req.headers.authorization || '';
@@ -43,15 +49,15 @@ function authRequired(pool: Pick<Database, "query">): RequestHandler {
       let payload: jwt.JwtPayload;
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET!);
-        if (typeof decoded === "string") throw new Error("invalid token");
+        if (typeof decoded === 'string') throw new Error('invalid token');
         payload = decoded;
       } catch {
         return res.status(401).json({ error: 'invalid token' });
       }
-      const result = await pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [payload.sub]);
-      const user = result.rows[0];
+      const user = await users.find(Number(payload.sub));
       if (!user) return res.status(401).json({ error: 'unknown user' });
-      if (payload.ver !== user.token_version) return res.status(401).json({ error: 'session expired' });
+      if (payload.ver !== user.token_version)
+        return res.status(401).json({ error: 'session expired' });
       req.user = user;
       next();
     } catch (err) {
@@ -61,18 +67,33 @@ function authRequired(pool: Pick<Database, "query">): RequestHandler {
 }
 
 // حد بسيط للمحاولات في الذاكرة (سيرفر واحد). لو شغّلت أكتر من نسخة استخدم Redis أو بروكسي.
-function rateLimit({ windowMs, max }: { windowMs: number; max: number }): RequestHandler {
+function rateLimit({
+  windowMs,
+  max
+}: {
+  windowMs: number;
+  max: number;
+}): RequestHandler {
   const hits = new Map<string, number[]>();
   return (req, res, next) => {
     const now = Date.now();
-    for (const [key, times] of hits) if (now - times[times.length - 1]! >= windowMs) hits.delete(key);
-    const key = req.ip || "unknown";
+    for (const [key, times] of hits)
+      if (now - times[times.length - 1]! >= windowMs) hits.delete(key);
+    const key = req.ip || 'unknown';
     const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
-    if (recent.length >= max) return res.status(429).json({ error: 'too many attempts, try later' });
+    if (recent.length >= max)
+      return res.status(429).json({ error: 'too many attempts, try later' });
     recent.push(now);
     hits.set(key, recent);
     next();
   };
 }
 
-export { hashPassword, verifyPassword, signToken, normalizePhone, authRequired, rateLimit };
+export {
+  hashPassword,
+  verifyPassword,
+  signToken,
+  normalizePhone,
+  authRequired,
+  rateLimit
+};

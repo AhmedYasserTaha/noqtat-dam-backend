@@ -1,2 +1,2 @@
-// Compatibility entry point; application composition lives in src/app.js.
-module.exports = require('./src/app');
+// Compatibility entry point. Run npm run build before using production scripts.
+module.exports = require('./dist/app');

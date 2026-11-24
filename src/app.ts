@@ -1,0 +1,119 @@
+import express from 'express';
+import type { Database, Query } from './db/types';
+import { createTransaction } from './db/transaction';
+import { createEvents } from './events';
+import { authRequired, rateLimit } from './modules/auth/security';
+import errorHandler = require('./middleware/error-handler');
+import { createUsersRepository } from './modules/users/users.repository';
+import { createUsersService } from './modules/users/users.service';
+import { createAuthRepository } from './modules/auth/auth.repository';
+import {
+  createAuthService,
+  type AuthService
+} from './modules/auth/auth.service';
+import { createRequestsRepository } from './modules/requests/requests.repository';
+import {
+  createRequestsService,
+  type RequestsService
+} from './modules/requests/requests.service';
+import { createPostsRepository } from './modules/posts/posts.repository';
+import {
+  createPostsService,
+  type PostsService
+} from './modules/posts/posts.service';
+import { createReportsRepository } from './modules/reports/reports.repository';
+import { createReportsService } from './modules/reports/reports.service';
+import { createNotificationsRepository } from './modules/notifications/notifications.repository';
+import { createNotificationsService } from './modules/notifications/notifications.service';
+import { registerNotificationListeners } from './modules/notifications/listeners';
+import { createAdminRepository } from './modules/admin/admin.repository';
+import { createAdminService } from './modules/admin/admin.service';
+import { createHomeService } from './modules/home/home.service';
+import { mountAuth } from './modules/auth/auth.routes';
+import { mountRequests } from './modules/requests/requests.routes';
+import { mountPosts } from './modules/posts/posts.routes';
+import { mountUsers } from './modules/users/users.routes';
+import { mountReports } from './modules/reports/reports.routes';
+import { mountNotifications } from './modules/notifications/notifications.routes';
+import { mountAdmin } from './modules/admin/admin.routes';
+import { mountHome } from './modules/home/home.routes';
+import { mountLocations } from './modules/locations/locations.routes';
+import { createPush, type PushSender } from './services/push';
+export interface AppOptions {
+  authRateMax?: number;
+  push?: PushSender | null;
+}
+export function createApp(pool: Database, options: AppOptions = {}) {
+  const app = express();
+  app.use(express.json({ limit: '50kb' }));
+  const q: Query = pool.query.bind(pool);
+  const transaction = createTransaction(pool);
+  const events = createEvents();
+  app.locals.settle = events.settle;
+  let requests: RequestsService;
+  let posts: PostsService;
+  let authentication: AuthService;
+  const users = createUsersService(createUsersRepository(q), {
+    transaction,
+    invalidateResets: (id, query) => authentication.invalidateResets(id, query),
+    donations: (id) => requests.donations(id),
+    cleanup: async (id, query) => {
+      await notifications.cleanupUser(id, query);
+      await reports.cleanupUser(id, query);
+      await requests.cleanupUser(id, query);
+      await posts.cleanupUser(id, query);
+      await authentication.cleanupUser(id, query);
+    }
+  });
+  authentication = createAuthService(createAuthRepository(q), {
+    users,
+    transaction
+  });
+  const reports = createReportsService(
+    createReportsRepository(q),
+    async (id) => (await requests.find(id)) || (await posts.find(id))
+  );
+  const notifications = createNotificationsService(
+    createNotificationsRepository(q),
+    users,
+    options.push !== undefined ? options.push : createPush()
+  );
+  requests = createRequestsService({
+    repository: createRequestsRepository(q),
+    users,
+    events,
+    transaction,
+    hiddenIds: reports.hiddenIds,
+    removeReports: reports.removeForPost,
+    removeNotifications: notifications.removeForPost
+  });
+  posts = createPostsService({
+    repository: createPostsRepository(q),
+    users,
+    transaction,
+    hiddenIds: reports.hiddenIds,
+    removeReports: reports.removeForPost
+  });
+  registerNotificationListeners(events, users, notifications.notify);
+  const auth = authRequired(users);
+  const limit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: options.authRateMax ?? 10
+  });
+  mountAuth(app, limit, authentication);
+  mountLocations(app);
+  mountUsers(app, auth, users);
+  mountRequests(app, auth, requests);
+  mountPosts(app, auth, posts);
+  mountReports(app, auth, reports);
+  mountNotifications(app, auth, notifications);
+  mountAdmin(
+    app,
+    auth,
+    rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 }),
+    createAdminService(createAdminRepository(users, requests, posts), users)
+  );
+  mountHome(app, auth, createHomeService(requests, posts, notifications));
+  app.use(errorHandler);
+  return app;
+}

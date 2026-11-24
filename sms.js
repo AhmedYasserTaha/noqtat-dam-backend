@@ -1,2 +1,2 @@
-// Compatibility entry point for existing scripts.
-module.exports = require('./src/services/sms');
+// Compatibility entry point. Run npm run build before using production scripts.
+module.exports = require('./dist/services/sms');

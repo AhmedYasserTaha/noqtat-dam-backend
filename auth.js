@@ -1,2 +1,2 @@
-// Compatibility entry point for existing scripts.
-module.exports = require('./src/modules/auth/security');
+// Compatibility entry point. Run npm run build before using production scripts.
+module.exports = require('./dist/modules/auth/security');

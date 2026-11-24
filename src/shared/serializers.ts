@@ -2,9 +2,23 @@ import locations = require('../modules/locations/service');
 import { iso } from './validation';
 import type { UserRow } from '../modules/users/users.types';
 import type { RequestRow } from '../modules/requests/requests.types';
-export interface PostRow { id: number; author_id: number; author_name: string; text: string; created_at: Date; }
-interface RequestContext { viewerId: number; counts: Record<number, Record<string, number>>; myPledge?: string; }
-interface PostContext { viewerId?: number; counts?: Record<number, Record<string, number>>; mine?: Record<number, string>; }
+export interface PostRow {
+  id: number;
+  author_id: number;
+  author_name: string;
+  text: string;
+  created_at: Date;
+}
+interface RequestContext {
+  viewerId: number;
+  counts: Record<number, Record<string, number>>;
+  myPledge?: string;
+}
+interface PostContext {
+  viewerId?: number;
+  counts?: Record<number, Record<string, number>>;
+  mine?: Record<number, string>;
+}
 
 function publicUser(u: UserRow) {
   return {
@@ -19,20 +33,25 @@ function publicUser(u: UserRow) {
     notificationsEnabled: u.notifications_enabled,
     lastDonationAt: iso(u.last_donation_at),
     donationsCount: u.donations_count,
-    createdAt: iso(u.created_at),
+    createdAt: iso(u.created_at)
   };
 }
 
 // open + عدّى الميعاد = expired (بتتحسب وقت القراءة، مش مخزّنة)
-function effectiveStatus(p: Pick<RequestRow, "status" | "deadline">, now = new Date()) {
-  if (p.status === 'open' && p.deadline && new Date(p.deadline) <= now) return 'expired';
+function effectiveStatus(
+  p: Pick<RequestRow, 'status' | 'deadline'>,
+  now = new Date()
+) {
+  if (p.status === 'open' && p.deadline && new Date(p.deadline) <= now)
+    return 'expired';
   return p.status;
 }
 
 function requestOut(p: RequestRow, ctx: RequestContext) {
   const { viewerId, counts, myPledge } = ctx;
   const isAuthor = p.author_id === viewerId;
-  const contactVisible = isAuthor || (myPledge && ['on_the_way', 'donated'].includes(myPledge));
+  const contactVisible =
+    isAuthor || (myPledge && ['on_the_way', 'donated'].includes(myPledge));
   const c = counts[p.id] || {};
   return {
     id: p.id,
@@ -55,7 +74,7 @@ function requestOut(p: RequestRow, ctx: RequestContext) {
     contactVisible: Boolean(contactVisible),
     contactPhone: contactVisible ? p.contact_phone : null,
     myPledgeStatus: myPledge || null,
-    createdAt: iso(p.created_at),
+    createdAt: iso(p.created_at)
   };
 }
 
@@ -71,7 +90,7 @@ function postOut(p: PostRow, ctx: PostContext = {}) {
     likes: c.like || 0,
     dislikes: c.dislike || 0,
     myReaction: mine[p.id] || null,
-    createdAt: iso(p.created_at),
+    createdAt: iso(p.created_at)
   };
 }
 

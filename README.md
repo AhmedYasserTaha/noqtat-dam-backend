@@ -34,14 +34,14 @@
 2. `createdb noqtat_dam`
 3. `psql -d noqtat_dam -f schema.sql` (بيعمل الجداول الأساسية)
 4. انسخ `.env.example` لـ `.env` وعدّل `DATABASE_URL` و `JWT_SECRET`.
-5. `npm start` (السيرفر على http://localhost:3000). بيشغّل ملفات `migrations/` الناقصة لوحده قبل ما يفتح.
+5. `npm run build` ?? `npm start` (السيرفر على http://localhost:3000). بيشغّل ملفات `migrations/` الناقصة لوحده قبل ما يفتح.
 
 ### ب) قاعدتك الحالية اللي فيها بيانات (ترقية)
 
 **متشغّلش `schema.sql` أبدًا على قاعدة فيها بيانات.** الخطوات:
 
 1. خد نسخة احتياطية: `pg_dump noqtat_dam > backup.sql`
-2. `git pull` ثم `npm install` ثم `npm start`
+2. `git pull` -> `npm install` -> `npm run build` -> `npm start`
 
 الترحيل `migrations/001_*.sql` إضافات بس (`CREATE TABLE IF NOT EXISTS` لجداول التفاعلات والبلاغات والإشعارات).
 مبيمسحش ولا بيعدّل أي جدول أو صف موجود. اتجرّب على PostgreSQL حقيقي على قاعدة فيها مستخدم قديم.
@@ -91,8 +91,8 @@
 
 - `server.js` تشغيل، `app.js` المسارات، `auth.js` الباسورد والتوكن ورقم الموبايل وحد المحاولات
 - `locations.js` + `egypt-locations.json` المحافظات والمراكز
-- `sms.js` إرسال الكود، `push.js` إشعارات FCM، `db.js` الاتصال، `schema.sql` الجداول الأساسية، `migrations/` الإضافات، `migrate.js` تشغيل الترحيل، `app.test.js` الاختبارات
-- `sms.js` إرسال الكود، `db.js` الاتصال، `schema.sql` الجداول، `app.test.js` الاختبارات
+- `sms.js` إرسال الكود، `push.js` إشعارات FCM، `db.js` الاتصال، `schema.sql` الجداول الأساسية، `migrations/` الإضافات، `migrate.js` تشغيل الترحيل، `tests/integration/app.test.ts` الاختبارات
+- `sms.js` إرسال الكود، `db.js` الاتصال، `schema.sql` الجداول، `tests/integration/app.test.ts` الاختبارات
 
 
 ## Existing database upgrade
@@ -107,19 +107,30 @@ Open http://localhost:3000/admin/ and sign in with an existing authorized accoun
 This version provides statistics, searchable paginated users, blood requests and community posts, plus record details. It is read-only; moderation actions and audit history are not implemented yet. Password hashes and FCM tokens are excluded. No additional installation or build is needed.
 
 
-## Source layout and adding features
 
-Implementation lives under src/. Root app.js, auth.js, db.js, admin.js, locations.js, sms.js and push.js remain compatibility entry points for existing scripts. npm start and all HTTP paths are unchanged.
+## TypeScript development and deployment
 
-- src/app.js: creates Express and wires dependencies and route modules.
-- src/server.js and src/config/env.js: startup, runtime settings validation and migrations.
-- src/modules/: auth, users, requests, posts, reports, notifications, locations, home and admin. Each section owns its routes. Request and post query/response assembly lives in repository.js; notification delivery lives in notifications/service.js.
-- src/modules/auth/security.js: password hashing, tokens and authentication middleware.
-- src/services/: SMS and Firebase adapters.
-- src/db/: PostgreSQL pool and transaction helper.
-- src/shared/: response serializers, validation helpers and domain limits.
-- src/middleware/: common error handling.
-- tests/integration/app.test.js: the existing API regression suite, run with npm test.
-- migrations/, schema.sql and admin-ui/ remain in their existing locations.
+Use Node.js 22 or newer (verified locally on Node 24). Existing environment variable names are unchanged.
 
-For a new feature, add its routes under src/modules/<feature>/ and wire it in src/app.js. Inject only the dependencies it uses; do not import the running server or create a second database pool. Extract complex business operations into that module's service and database operations into its repository as the feature grows. Keep request validation at the route boundary, external providers in src/services, database changes in a new migration, and preserve public JSON field names used by Flutter. Add behavior tests for new permissions and workflows. This refactor does not change the database schema or existing records.
+```sh
+npm ci
+npm run dev        # tsx watch, reads .env, development only
+npm run typecheck  # strict checks for source AND tests
+npm test           # Node test runner with tsx; integration and unit tests
+npm run build     # compile src/ to dist/
+npm start         # run the compiled server, reads .env
+```
+
+Production/deployment must run npm ci (including build dependencies), npm run typecheck, npm test, npm run build, then npm start. Keep migrations/, admin-ui/, and egypt-locations.json alongside dist/ when packaging the app. No Dockerfile or CI/deploy configuration existed in this repository. The sequence above is the build-before-start contract. npm run migrate runs the compiled additive migration runner, so build first. Do not rerun schema.sql on an existing database. Root JavaScript files only preserve old script imports into dist/; application source and tests are TypeScript only.
+
+## Modules and adding a feature
+
+This is a Modular Monolith: one Express process and one PostgreSQL database. Main modules contain <name>.routes.ts for HTTP, <name>.schema.ts for Zod validation and inferred input types, <name>.service.ts for rules/orchestration and transactions, <name>.repository.ts for SQL, and <name>.types.ts for row/domain types.
+
+Add a feature in this order: route -> schema -> service -> repository -> unit/integration test. Wire dependencies in src/app.ts. Pass the transaction query to repositories for atomic work. Services throw errors from src/errors; middleware maps them to the existing HTTP error JSON. Never pass Express requests/responses to a service or repository.
+
+Cross-module calls use the owning SERVICE only. Do not import another module repository or query its tables. Requests owns blood-request rows and pledges; posts owns normal-post rows and reactions (both use the existing posts table). Users, reports, notifications and password resets remain with their owners. Admin owns no tables: admin.repository.ts composes read projections through owner services. Home composes services too. Composition injects lifecycle callbacks to avoid service import cycles.
+
+Request side effects use src/events: a typed EventEmitter with an explicit event map. Notifications registers listeners. Emit after a successful transaction and catch/log listener failures. app.locals.settle() drains listener tasks in tests. The event bus is in-memory, so pending tasks may be lost on process termination; it is not a durable queue.
+
+HTTP authentication/limits and status-code mapping intentionally remain at the HTTP boundary. No explicit any or TypeScript suppression directives are used in src/ or tests/. External Express/pg type definitions retain their own library defaults. Unit tests mock repository behavior; integration tests retain the original 21 workflows.
