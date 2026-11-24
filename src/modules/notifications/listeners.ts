@@ -1,11 +1,13 @@
 import type { Events } from '../../events';
 import type { UsersService } from '../users/users.service';
 import locations = require('../locations/service');
+import type { NotificationParams } from './notifications.i18n';
 export interface NotificationMessage {
   type: string;
   postId: number;
   title: string;
   body: string;
+  params?: NotificationParams;
 }
 export function registerNotificationListeners(
   events: Events,
@@ -26,6 +28,7 @@ export function registerNotificationListeners(
       {
         type: 'new_request',
         postId: e.id,
+        params: { key: 'new_request', bloodType: e.bloodType, hospitalName: e.hospitalName, bagsNeeded: e.bagsNeeded, urgent: e.urgency === 'critical', governorateId: e.governorateId, districtId: e.districtId ?? null },
         title:
           (e.urgency === 'critical' ? 'عاجل: ' : '') +
           'محتاجين متبرع ' +
@@ -43,6 +46,7 @@ export function registerNotificationListeners(
     await notify([e.authorId], {
       type: 'pledge',
       postId: e.id,
+      params: { key: 'pledge', actorName: e.actorName, bloodType: e.bloodType, hospitalName: e.hospitalName },
       title: 'حد هيتبرع لطلبك',
       body:
         e.actorName +
@@ -57,6 +61,7 @@ export function registerNotificationListeners(
     await notify([e.authorId], {
       type: 'pledge_update',
       postId: e.id,
+      params: { key: 'pledge_update', actorName: e.actorName, bloodType: e.bloodType },
       title: 'متبرع سجّل إنه تبرّع',
       body:
         e.actorName +
@@ -69,6 +74,7 @@ export function registerNotificationListeners(
     await notify(e.recipients || [], {
       type: 'request_status',
       postId: e.id,
+      params: { key: 'request_fulfilled', bloodType: e.bloodType, hospitalName: e.hospitalName },
       title: 'الطلب اتقفل',
       body:
         'صاحب الطلب سجّل إن الطلب (' +
@@ -82,6 +88,7 @@ export function registerNotificationListeners(
     await notify(e.recipients || [], {
       type: 'request_status',
       postId: e.id,
+      params: { key: 'request_cancelled', bloodType: e.bloodType, hospitalName: e.hospitalName },
       title: 'الطلب اتلغى',
       body:
         'صاحب الطلب لغى الطلب (' + e.bloodType + ' · ' + e.hospitalName + ').'
