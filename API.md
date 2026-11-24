@@ -53,7 +53,7 @@ request:
 - `GET /requests/:id`
 - `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
 - `DELETE /requests/:id` (صاحب الطلب)
-- `GET /requests/:id/pledges` (صاحب الطلب) -> `[ { donorId, donorName, bloodType, status, createdAt, updatedAt } ]`. `status: "donated"` = إقرار من المتبرع ومش متحقق منه، ومبيغيّرش `bagsCollected`.
+- `GET /requests/:id/pledges` (صاحب الطلب) -> `[ { donorId, donorName, donorPhone, bloodType, status, createdAt, updatedAt } ]`. `status: "donated"` = إقرار من المتبرع ومش متحقق منه، ومبيغيّرش `bagsCollected`.
 - في كل طلب: `selfReportedDonatedCount` (عدد إقرارات المتبرعين). منفصل عن `bagsCollected` وعمره ما بيتجمع عليه تلقائي: صاحب الطلب هو اللي بيحدّث الرقم بإيده بـ `PATCH /requests/:id` (`bagsCollected` بين 0 و`bagsNeeded`) وهو اللي بيقفل الطلب.
 
 ## "هتبرع"

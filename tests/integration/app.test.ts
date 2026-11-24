@@ -531,6 +531,9 @@ test('pledge flow: contact privacy, self-reported donation, author-controlled ba
     await api.get('/requests/' + r.id + '/pledges', undefined, author.token)
   ).json();
   assert.equal(list.length, 2);
+  assert.equal(list.find((p: { donorId: number }) => p.donorId === d1.user.id).donorPhone, '01112345678');
+  assert.equal(list.find((p: { donorId: number }) => p.donorId === d2.user.id).donorPhone, '01212345678');
+  assert.equal((await api.get('/requests/' + r.id + '/pledges')).status, 401);
   assert.equal(
     (await api.get('/requests/' + r.id + '/pledges', undefined, d1.token))
       .status,

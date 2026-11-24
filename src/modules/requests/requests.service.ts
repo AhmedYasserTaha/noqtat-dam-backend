@@ -317,6 +317,7 @@ export function createRequestsService(deps: RequestDependencies) {
         return {
           donorId: p.donor_id,
           donorName: donor.name,
+          donorPhone: donor.phone,
           bloodType: donor.blood_type,
           status: p.status,
           createdAt: iso(p.created_at),
