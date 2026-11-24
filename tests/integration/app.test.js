@@ -6,15 +6,15 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { newDb } = require('pg-mem');
-const { createApp } = require('./app');
-const { migrate } = require('./migrate');
-const { sendSms } = require('./sms');
-const { normalizePhone } = require('./auth');
+const { createApp } = require('../../app');
+const { migrate } = require('../../migrate');
+const { sendSms } = require('../../sms');
+const { normalizePhone } = require('../../auth');
 
 // TEST_DATABASE_URL=postgres://... بيشغّل نفس الاختبارات على PostgreSQL حقيقي (بيمسح الـ schema public
 // في القاعدة دي، فاستخدم قاعدة تجارب فاضية). من غيرها بيشتغل على pg-mem.
 async function makePool() {
-  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(__dirname, '../../schema.sql'), 'utf8');
   if (process.env.TEST_DATABASE_URL) {
     const { Pool } = require('pg');
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 4 });
@@ -334,7 +334,7 @@ test('request pagination crosses urgency groups without omissions or duplicates'
 });
 
 test('rate limit cannot be bypassed by changing phone formatting or number', () => {
-  const { rateLimit } = require('./auth');
+  const { rateLimit } = require('../../auth');
   const limit = rateLimit({ windowMs: 60000, max: 2 });
   let accepted = 0;
   let status;

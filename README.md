@@ -105,3 +105,21 @@ Run `psql -d noqtat_dam -f migrations/001_token_version.sql` before starting thi
 Open http://localhost:3000/admin/ and sign in with an existing authorized account. Set ADMIN_USER_IDS in .env to a comma-separated list of existing user IDs and restart the server. Keep this setting private and never accept admin privileges from registration or profile input. Access is checked on every admin API request.
 
 This version provides statistics, searchable paginated users, blood requests and community posts, plus record details. It is read-only; moderation actions and audit history are not implemented yet. Password hashes and FCM tokens are excluded. No additional installation or build is needed.
+
+
+## Source layout and adding features
+
+Implementation lives under src/. Root app.js, auth.js, db.js, admin.js, locations.js, sms.js and push.js remain compatibility entry points for existing scripts. npm start and all HTTP paths are unchanged.
+
+- src/app.js: creates Express and wires dependencies and route modules.
+- src/server.js and src/config/env.js: startup, runtime settings validation and migrations.
+- src/modules/: auth, users, requests, posts, reports, notifications, locations, home and admin. Each section owns its routes. Request and post query/response assembly lives in repository.js; notification delivery lives in notifications/service.js.
+- src/modules/auth/security.js: password hashing, tokens and authentication middleware.
+- src/services/: SMS and Firebase adapters.
+- src/db/: PostgreSQL pool and transaction helper.
+- src/shared/: response serializers, validation helpers and domain limits.
+- src/middleware/: common error handling.
+- tests/integration/app.test.js: the existing API regression suite, run with npm test.
+- migrations/, schema.sql and admin-ui/ remain in their existing locations.
+
+For a new feature, add its routes under src/modules/<feature>/ and wire it in src/app.js. Inject only the dependencies it uses; do not import the running server or create a second database pool. Extract complex business operations into that module's service and database operations into its repository as the feature grows. Keep request validation at the route boundary, external providers in src/services, database changes in a new migration, and preserve public JSON field names used by Flutter. Add behavior tests for new permissions and workflows. This refactor does not change the database schema or existing records.

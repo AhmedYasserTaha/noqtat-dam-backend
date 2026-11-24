@@ -1,7 +1,2 @@
-const { Pool } = require('pg');
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-});
-
-module.exports = pool;
+// Compatibility entry point for existing scripts.
+module.exports = require('./src/db/pool');
