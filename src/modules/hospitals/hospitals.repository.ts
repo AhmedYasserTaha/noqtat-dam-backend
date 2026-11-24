@@ -2,7 +2,7 @@ import type { Query } from '../../db/types';
 import type { HospitalRow } from './hospitals.types';
 export function createHospitalsRepository(q: Query) {
   return {
-    async list(governorateId: string, districtId?: string) {
+    async list(governorateId: string, districtId?: string, page?: { limit: number; offset: number }) {
       const params: unknown[] = [governorateId];
       let where = 'governorate_id = $1 AND is_active = true';
       if (districtId) {
@@ -11,7 +11,7 @@ export function createHospitalsRepository(q: Query) {
       }
       return (
         await q<HospitalRow>(
-          'SELECT * FROM hospitals WHERE ' + where + ' ORDER BY name_ar, id',
+          'SELECT * FROM hospitals WHERE ' + where + ' ORDER BY name_ar, id' + (page ? ' LIMIT ' + (page.limit + 1) + ' OFFSET ' + page.offset : ''),
           params
         )
       ).rows;
