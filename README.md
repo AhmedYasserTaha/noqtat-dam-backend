@@ -121,7 +121,7 @@ npm run build     # compile src/ to dist/
 npm start         # run the compiled server, reads .env
 ```
 
-Production/deployment must run npm ci (including build dependencies), npm run typecheck, npm test, npm run build, then npm start. Keep migrations/, admin-ui/, and egypt-locations.json alongside dist/ when packaging the app. No Dockerfile or CI/deploy configuration existed in this repository. The sequence above is the build-before-start contract. npm run migrate runs the compiled additive migration runner, so build first. Do not rerun schema.sql on an existing database. Root JavaScript files only preserve old script imports into dist/; application source and tests are TypeScript only.
+Production/deployment must run npm ci (including build dependencies), npm run typecheck, npm test, npm run build, then npm start. Keep migrations/, admin-ui/, and egypt-locations.json alongside dist/ when packaging the app. No Dockerfile or CI/deploy configuration existed in this repository. The sequence above is the build-before-start contract. npm run migrate runs the compiled additive migration runner, so build first. Do not rerun schema.sql on an existing database. Legacy root JavaScript entry points have been removed. Use the npm scripts; application source and tests are TypeScript only.
 
 ## Modules and adding a feature
 

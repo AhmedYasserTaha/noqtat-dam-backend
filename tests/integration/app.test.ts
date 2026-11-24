@@ -1,3 +1,4 @@
+import express from 'express';
 process.env.JWT_SECRET = 'test-secret';
 process.env.NODE_ENV = 'test';
 
@@ -13,7 +14,7 @@ import type { AppOptions } from '../../src/app';
 import { createApp } from '../../src/app';
 import { migrate } from '../../src/db/migrate';
 import { sendSms } from '../../src/services/sms';
-import { normalizePhone } from '../../src/modules/auth/security';
+import { normalizePhone, rateLimit } from '../../src/modules/auth/security';
 
 // TEST_DATABASE_URL=postgres://... بيشغّل نفس الاختبارات على PostgreSQL حقيقي (بيمسح الـ schema public
 // في القاعدة دي، فاستخدم قاعدة تجارب فاضية). من غيرها بيشتغل على pg-mem.
@@ -778,23 +779,18 @@ test('request pagination crosses urgency groups without omissions or duplicates'
   assert.deepEqual(seen, [ids[3], ids[1], ids[4], ids[2], ids[0]]);
 });
 
-test('rate limit cannot be bypassed by changing phone formatting or number', () => {
-  const { rateLimit } = require('../../auth');
-  const limit = rateLimit({ windowMs: 60000, max: 2 });
-  let accepted = 0;
-  let status;
-  const res = {
-    status(code: number) {
-      status = code;
-      return this;
-    },
-    json() {}
-  };
+test('rate limit cannot be bypassed by changing phone formatting or number', async (t) => {
+  const app = express();
+  app.post('/limit', express.json(), rateLimit({ windowMs: 60000, max: 2 }), (_req, res) => { res.sendStatus(204); });
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/limit';
+  const statuses: number[] = [];
   for (const phone of ['01012345678', '+201012345678', '01112345678']) {
-    limit({ ip: '127.0.0.1', body: { phone } }, res, () => accepted++);
+    statuses.push((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) })).status);
   }
-  assert.equal(accepted, 2);
-  assert.equal(status, 429);
+  assert.deepEqual(statuses, [204, 204, 429]);
 });
 
 test('admin access, search, stats and private user fields', async (t) => {
