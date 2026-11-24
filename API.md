@@ -47,7 +47,7 @@ request:
 `contactPhone` بيظهر بس لصاحب الطلب وللمتبرع اللي ضغط "هتبرع" (وإلا `null`).
 
 - `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request
-- `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&before=` -> `{ items, nextBefore }`. المفتوحة بس، العاجل الأول. `before` = آخر id وصلك.
+- `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&cursor=` -> `{ items, nextCursor, nextBefore }`. المفتوحة بس، العاجل الأول وبعدين الأحدث، من غير اللي بلّغت عنه. للصفحة اللي بعدها ابعت `cursor=<nextCursor>` (شكله `0-123` أو `1-45`)، و`null` يعني خلصت. `before` (آخر id) قديم وممكن يفوّت طلبات بسبب ترتيب "العاجل الأول"، استخدم `cursor`.
 - `GET /requests/mine?tab=active|completed|cancelled` -> `{ items }`
 - `GET /requests/:id`
 - `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
@@ -61,14 +61,27 @@ request:
 
 ## منشورات المجتمع
 
-- `POST /posts` `{ text }` (حتى 1000 حرف) -> `{ id, authorId, authorName, text, createdAt }`
-- `GET /posts?limit=&before=` -> `{ items, nextBefore }`
+شكل المنشور: `{ id, authorId, authorName, isMine, text, likes, dislikes, myReaction: "like" | "dislike" | null, createdAt }`
+
+- `POST /posts` `{ text }` (حتى 1000 حرف) -> منشور (201)
+- `GET /posts?limit=&before=` -> `{ items, nextBefore }` (من غير اللي بلّغت عنه)
+- `GET /posts/:id`
 - `DELETE /posts/:id` (صاحب المنشور)
+- `PUT /posts/:id/reaction` `{ reaction: "like" | "dislike" | null }` -> المنشور بعد التحديث. `null` بيشيل تفاعلك. 404 لو الـ id مش منشور عادي (يعني طلب دم).
+
+## بلاغات
+
+- `POST /requests/:id/report` أو `POST /posts/:id/report` `{ reason: "spam" | "fake" | "abusive" | "sensitive_info" | "other", details? (حتى 500 حرف) }` -> `{ ok: true }` (201 أول مرة، 200 لو بلّغت قبل كده). 400 على بلاغ عن بتاعك. اللي بلّغ مبيشوفش المنشور تاني في الفيد والرئيسية.
+
+## الإشعارات
+
+- `GET /me/notifications?limit=&before=` -> `{ items: [{ id, type: "new_request" | "pledge" | "pledge_update" | "request_status", postId, title, body, read, createdAt }], unreadCount, nextBefore }`
+- `POST /me/notifications/read` `{ all: true }` أو `{ ids: [..] }` (حتى 100)
+- `PATCH /me` `{ fcmToken }` بيربط الجهاز بإشعارات FCM (`null` وقت تسجيل الخروج). نفس التوكن بيتفك من أي حساب تاني.
 
 ## الرئيسية
 
-`GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, selfReported: true }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10] }`
-
+`GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, selfReported: true }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10 (بالتفاعلات)], unreadNotifications }`
 
 Password changes and resets revoke all existing tokens. Log in again afterward.
-Request pagination: pass nextBefore as before to continue urgency-first ordering. If that request has been deleted, restart pagination.
+Request pagination supports nextCursor/cursor and nextBefore/before.
