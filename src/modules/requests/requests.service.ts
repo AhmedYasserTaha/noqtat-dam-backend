@@ -3,6 +3,7 @@ import type { Events, RequestEvent } from '../../events';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors';
 import { requestOut, effectiveStatus } from '../../shared/serializers';
 import { iso } from '../../shared/validation';
+import {describe as requireLocation} from '../locations/service';
 import type { UserRow } from '../users/users.types';
 import type { UsersService } from '../users/users.service';
 import type { RequestsRepository } from './requests.repository';
@@ -39,6 +40,8 @@ export function createRequestsService(deps:RequestDependencies){
  }
  return {
   decorate,find: r.find,
+  async cleanupUser(userId:number,query:Query){await r.removeDonor(userId,query);for(const row of await r.owned(userId,query)){await deps.removeNotifications(row.id,query);await deps.removeReports(row.id,query);await r.remove(row.id,query);}},
+  async donations(userId:number){const rows=await r.donations(userId);return rows.map(row=>({requestId:row.id,selfReported:true,donatedAt:iso(row.donated_at),bloodType:row.blood_type,hospitalName:row.hospital_name,...requireLocation(row.governorate_id,row.district_id)}));},
   async create(body:RequestBody,user:UserRow){const out=write(body);const id=await transaction(query=>r.create(user.id,out,query));const row=await requireRequest(id);events.emit('request.created',event(row,user));return get(id,user);},
   async list(input:RequestQuery,user:UserRow){if(input.filter==='nearby'&&!user.governorate_id)throw new ValidationError('set your governorate in the profile first');const before=input.before&&!input.cursor?await r.find(input.before):null;if(input.before&&!input.cursor&&!before)throw new ValidationError('invalid before');const rows=await r.list(input,user,await deps.hiddenIds(user.id),before);const limit=Math.min(Math.max(parseInt(input.limit||'',10)||20,1),50);const last=rows.at(-1);return {items:await decorate(rows,user.id),nextCursor:rows.length===limit&&last?(last.urgency==='critical'?'0-':'1-')+last.id:null,nextBefore:rows.length===limit&&last?last.id:null};},
   async mine(tab:string,user:UserRow){return {items:await decorate(await r.mine(user.id,tab),user.id)};},get,

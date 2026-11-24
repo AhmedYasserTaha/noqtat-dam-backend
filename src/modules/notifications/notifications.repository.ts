@@ -1,6 +1,7 @@
 import type {Query} from '../../db/types';
 import type {NotificationRow,NotificationMessage} from './notifications.types';
 export function createNotificationsRepository(q:Query){return {
+ async removeForUser(userId:number,query=q){await query('DELETE FROM notifications WHERE user_id = $1',[userId]);},
  async insert(userId:number,message:NotificationMessage,query=q){await query('INSERT INTO notifications (user_id,type,post_id,title,body) VALUES ($1,$2,$3,$4,$5)',[userId,message.type,message.postId??null,message.title,message.body]);},
  async list(userId:number,limit:number,before?:string,query=q){const params:unknown[]=[userId];let where='';if(before){params.push(Number(before));where=' AND id < $2';}return (await query<NotificationRow>('SELECT * FROM notifications WHERE user_id = $1'+where+' ORDER BY id DESC LIMIT '+limit,params)).rows;},
  async unread(userId:number,query=q){return Number((await query<{n:string}>('SELECT count(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL',[userId])).rows[0]!.n);},

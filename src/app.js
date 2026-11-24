@@ -13,13 +13,15 @@ function createApp(pool, options = {}) {
 
   const events = require('./events').createEvents();
   app.locals.settle = async () => { await events.settle();  };
-  const users = require('./modules/users/users.service').createUsersService(require('./modules/users/users.repository').createUsersRepository(q));
+  const authService = require('./modules/auth/auth.service').createAuthService(require('./modules/auth/auth.repository').createAuthRepository(q));
+  const users = require('./modules/users/users.service').createUsersService(require('./modules/users/users.repository').createUsersRepository(q),{ transaction:createTransaction(pool),invalidateResets:authService.invalidateResets,donations:(id)=>requestService.donations(id),cleanup:async(id,query)=>{await notifications.cleanupUser(id,query);await reports.cleanupUser(id,query);await requestService.cleanupUser(id,query);await postsService.cleanupUser(id,query);await authService.cleanupUser(id,query);} });
   const notifications = require('./modules/notifications/notifications.service').createNotificationsService(require('./modules/notifications/notifications.repository').createNotificationsRepository(q),users,options.push !== undefined ? options.push : require('./services/push').createPush());
   require('./modules/notifications/notifications.routes').mountNotifications(app,authRequired(pool),notifications);
   const reports = require('./modules/reports/reports.service').createReportsService(require('./modules/reports/reports.repository').createReportsRepository(q));
   const requestService = require('./modules/requests/requests.service').createRequestsService({ repository: require('./modules/requests/requests.repository').createRequestsRepository(q), users, events, transaction: createTransaction(pool), hiddenIds: reports.hiddenIds, removeReports: reports.removeForPost, removeNotifications: notifications.removeForPost });
   require('./modules/notifications/listeners').registerNotificationListeners(events, users, notifications.notify);
   const postsService = require('./modules/posts/posts.service').createPostsService({ repository: require('./modules/posts/posts.repository').createPostsRepository(q), users, transaction: createTransaction(pool), hiddenIds: reports.hiddenIds, removeReports: reports.removeForPost });
+  require('./modules/users/users.routes').mountUsers(app,authRequired(pool),users);
   require('./modules/posts/posts.routes').mountPosts(app, authRequired(pool), postsService);
   require('./modules/requests/requests.routes').mountRequests(app, authRequired(pool), requestService);
   const context = {
@@ -33,7 +35,7 @@ function createApp(pool, options = {}) {
     notReported: (viewerParam) => ' AND p.id NOT IN (SELECT post_id FROM reports WHERE reporter_id = ' + viewerParam + ')',
   };
   require('./modules/admin/routes').mountAdmin(app, pool, options);
-  for (const moduleName of ['auth', 'locations', 'users', 'reports', 'home']) {
+  for (const moduleName of ['auth', 'locations', 'reports', 'home']) {
     require('./modules/' + moduleName + '/routes')(app, context);
   }
   app.use(errorHandler);

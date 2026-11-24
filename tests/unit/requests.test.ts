@@ -22,3 +22,8 @@ test('posts service prevents deleting another author post',async()=>{const servi
 import {createNotificationsService} from '../../src/modules/notifications/notifications.service';
 import {createNotificationsRepository} from '../../src/modules/notifications/notifications.repository';
 test('notifications service stores inbox messages when push is disabled',async()=>{const recipients:number[]=[];const service=createNotificationsService({...createNotificationsRepository(unexpected),insert:async(id)=>{recipients.push(id);}},{tokens:async()=>[],clearToken:async()=>{}},null);await service.notify([1,2],{type:'new_request',postId:1,title:'test',body:'test'});assert.deepEqual(recipients,[1,2]);});
+
+import {createUsersService} from '../../src/modules/users/users.service';
+import {createUsersRepository} from '../../src/modules/users/users.repository';
+import {ValidationError} from '../../src/errors';
+test('users service rejects an empty profile update before writing',async()=>{const service=createUsersService(createUsersRepository(unexpected));await assert.rejects(service.update({},user),ValidationError);});

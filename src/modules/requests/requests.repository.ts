@@ -5,6 +5,9 @@ import type { UserRow } from '../users/users.types';
 export function createRequestsRepository(q: Query) {
  const select = "SELECT p.* FROM posts p WHERE p.type = 'blood_request'";
  return {
+  async owned(userId:number,query=q){return (await query<RequestRow>(select+' AND p.author_id = $1',[userId])).rows;},
+  async removeDonor(userId:number,query=q){await query('DELETE FROM pledges WHERE donor_id = $1',[userId]);},
+  async donations(userId:number,query=q){return (await query<RequestRow & {donated_at:Date}>("SELECT p.*, pl.updated_at AS donated_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated' ORDER BY pl.updated_at DESC LIMIT 100",[userId])).rows;},
   async find(id: string | number, query=q) { if(!/^\d+$/.test(String(id)))return null;return (await query<RequestRow>(select+' AND p.id = $1',[id])).rows[0]||null; },
   async create(authorId:number,data:RequestWrite,query=q){const keys=Object.keys(data) as (keyof RequestWrite)[];const values=keys.map(key=>data[key]);return (await query<{id:number}>('INSERT INTO posts (author_id,type,'+keys.join(',')+') VALUES ($1,$2,'+keys.map((_,i)=>'$'+(i+3)).join(',')+') RETURNING id',[authorId,'blood_request',...values])).rows[0]!.id;},
   async update(id:number,data:RequestWrite,query=q){const keys=Object.keys(data) as (keyof RequestWrite)[];await query('UPDATE posts SET '+keys.map((key,i)=>key+' = $'+(i+1)).join(', ')+' WHERE id = $'+(keys.length+1),[...keys.map(key=>data[key]),id]);},
