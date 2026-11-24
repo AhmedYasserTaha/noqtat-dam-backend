@@ -11,7 +11,13 @@ function createApp(pool, options = {}) {
   app.use(express.json({ limit: '50kb' }));
   const q = (sql, params) => pool.query(sql, params);
   const notifications = createNotifications(q, options);
-  app.locals.settle = notifications.settle;
+  const events = require('./events').createEvents();
+  app.locals.settle = async () => { await events.settle(); await notifications.settle(); };
+  const users = require('./modules/users/users.service').createUsersService(require('./modules/users/users.repository').createUsersRepository(q));
+  const reports = require('./modules/reports/reports.service').createReportsService(require('./modules/reports/reports.repository').createReportsRepository(q));
+  const requestService = require('./modules/requests/requests.service').createRequestsService({ repository: require('./modules/requests/requests.repository').createRequestsRepository(q), users, events, transaction: createTransaction(pool), hiddenIds: reports.hiddenIds, removeReports: reports.removeForPost, removeNotifications: async (id, query) => { await query('DELETE FROM notifications WHERE post_id = $1', [id]); } });
+  require('./modules/notifications/listeners').registerNotificationListeners(events, users, notifications.notify);
+  require('./modules/requests/requests.routes').mountRequests(app, authRequired(pool), requestService);
   const context = {
     q,
     auth: authRequired(pool),
@@ -23,7 +29,7 @@ function createApp(pool, options = {}) {
     notReported: (viewerParam) => ' AND p.id NOT IN (SELECT post_id FROM reports WHERE reporter_id = ' + viewerParam + ')',
   };
   require('./modules/admin/routes').mountAdmin(app, pool, options);
-  for (const moduleName of ['auth', 'locations', 'users', 'requests', 'posts', 'reports', 'notifications', 'home']) {
+  for (const moduleName of ['auth', 'locations', 'users', 'posts', 'reports', 'notifications', 'home']) {
     require('./modules/' + moduleName + '/routes')(app, context);
   }
   app.use(errorHandler);

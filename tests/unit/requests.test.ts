@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequestsService } from '../../src/modules/requests/requests.service';
+import { createRequestsRepository } from '../../src/modules/requests/requests.repository';
+import { createEvents } from '../../src/events';
+import { ForbiddenError, NotFoundError } from '../../src/errors';
+import type { UserRow } from '../../src/modules/users/users.types';
+import type { RequestRow } from '../../src/modules/requests/requests.types';
+const user:UserRow={id:1,name:'test',phone:'01012345678',password_hash:'',token_version:0,blood_type:'O+',governorate_id:null,district_id:null,is_available:true,notifications_enabled:true,last_donation_at:null,donations_count:0,fcm_token:null,created_at:new Date()};
+const row:RequestRow={id:1,author_id:2,author_name:'other',type:'blood_request',blood_type:'O+',bags_needed:2,bags_collected:0,hospital_name:'hospital',governorate_id:'EG13',district_id:'EG1301',urgency:'critical',deadline:null,contact_phone:'01012345678',notes:null,status:'open',is_verified:false,created_at:new Date()};
+const unexpected=async():Promise<never>=>{throw Error('unexpected database access');};
+function setup(found:RequestRow|null){return createRequestsService({repository:{...createRequestsRepository(unexpected),find:async()=>found},users:{byIds:async()=>[],notificationRecipients:async()=>[]},events:createEvents(),transaction:unexpected,hiddenIds:async()=>[],removeReports:unexpected,removeNotifications:unexpected});}
+test('requests service rejects an unknown request without a database write',async()=>{await assert.rejects(setup(null).get('1',user),NotFoundError);});
+test('requests service rejects editing another author request',async()=>{await assert.rejects(setup(row).update('1',{},user),ForbiddenError);});
+test('requests service prevents self pledges',async()=>{await assert.rejects(setup({...row,author_id:user.id}).pledge('1',user),ForbiddenError);});
+test('events catch listener failures and settle without rejecting the publisher',async()=>{const events=createEvents();events.on('request.created',async()=>{throw Error('expected listener failure');});events.emit('request.created',{id:1,authorId:1,actorId:1,actorName:'test',bloodType:'O+',bagsNeeded:1,hospitalName:'hospital',governorateId:'EG13'});await events.settle();});

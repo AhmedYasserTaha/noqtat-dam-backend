@@ -1,25 +1,28 @@
-const crypto = require('node:crypto');
-const jwt = require('jsonwebtoken');
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import type { RequestHandler } from 'express';
+import type { Database } from '../../db/types';
+import type { UserRow } from '../users/users.types';
 
-function hashPassword(password) {
+function hashPassword(password: string) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return salt + ':' + hash;
 }
 
-function verifyPassword(password, stored) {
+function verifyPassword(password: string, stored: string) {
   const [salt, hash] = String(stored).split(':');
   if (!salt || !hash) return false;
   const candidate = crypto.scryptSync(password, salt, 64);
   return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), candidate);
 }
 
-function signToken(userId, version = 0) {
-  return jwt.sign({ sub: String(userId), ver: version }, process.env.JWT_SECRET, { expiresIn: '30d' });
+function signToken(userId: number, version = 0) {
+  return jwt.sign({ sub: String(userId), ver: version }, process.env.JWT_SECRET!, { expiresIn: '30d' });
 }
 
 // رقم موبايل مصري: 010 1234 5678 / +20 10 1234 5678 / 0020...  -> 01012345678
-function normalizePhone(input) {
+function normalizePhone(input: unknown) {
   let p = String(input ?? '').replace(/[\s\-().]/g, '');
   // أرقام هندية-عربية
   p = p.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
@@ -29,7 +32,7 @@ function normalizePhone(input) {
   return /^01[0125]\d{8}$/.test(p) ? p : null;
 }
 
-function authRequired(pool) {
+function authRequired(pool: Pick<Database, "query">): RequestHandler {
   return async (req, res, next) => {
     try {
       const header = req.headers.authorization || '';
@@ -37,13 +40,15 @@ function authRequired(pool) {
       if (scheme !== 'Bearer' || !token) {
         return res.status(401).json({ error: 'missing token' });
       }
-      let payload;
+      let payload: jwt.JwtPayload;
       try {
-        payload = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET!);
+        if (typeof decoded === "string") throw new Error("invalid token");
+        payload = decoded;
       } catch {
         return res.status(401).json({ error: 'invalid token' });
       }
-      const result = await pool.query('SELECT * FROM users WHERE id = $1', [payload.sub]);
+      const result = await pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [payload.sub]);
       const user = result.rows[0];
       if (!user) return res.status(401).json({ error: 'unknown user' });
       if (payload.ver !== user.token_version) return res.status(401).json({ error: 'session expired' });
@@ -56,12 +61,12 @@ function authRequired(pool) {
 }
 
 // حد بسيط للمحاولات في الذاكرة (سيرفر واحد). لو شغّلت أكتر من نسخة استخدم Redis أو بروكسي.
-function rateLimit({ windowMs, max }) {
-  const hits = new Map();
+function rateLimit({ windowMs, max }: { windowMs: number; max: number }): RequestHandler {
+  const hits = new Map<string, number[]>();
   return (req, res, next) => {
     const now = Date.now();
-    for (const [key, times] of hits) if (now - times[times.length - 1] >= windowMs) hits.delete(key);
-    const key = req.ip;
+    for (const [key, times] of hits) if (now - times[times.length - 1]! >= windowMs) hits.delete(key);
+    const key = req.ip || "unknown";
     const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
     if (recent.length >= max) return res.status(429).json({ error: 'too many attempts, try later' });
     recent.push(now);
@@ -70,4 +75,4 @@ function rateLimit({ windowMs, max }) {
   };
 }
 
-module.exports = { hashPassword, verifyPassword, signToken, normalizePhone, authRequired, rateLimit };
+export { hashPassword, verifyPassword, signToken, normalizePhone, authRequired, rateLimit };
