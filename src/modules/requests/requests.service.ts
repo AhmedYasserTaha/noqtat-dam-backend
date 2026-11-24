@@ -316,12 +316,6 @@ export function createRequestsService(deps: RequestDependencies) {
       const row = await requireRequest(id);
       author(row, user);
       const pledges = await r.pledges(row.id);
-      const states = new Map<number, boolean>();
-      for (const p of pledges)
-        states.set(
-          p.donor_id,
-          !!(await r.pledgeCountState(row.id, p.donor_id))?.adds
-        );
       const donors = await users.byIds(pledges.map((p) => p.donor_id));
       return pledges.map((p) => {
         const donor = donors.find((d) => d.id === p.donor_id)!;
@@ -332,8 +326,6 @@ export function createRequestsService(deps: RequestDependencies) {
           status: p.status,
           confirmed: !!p.confirmed_at,
           confirmedAt: iso(p.confirmed_at),
-          // التأكيد هيزوّد العدد واحد؟ (false = العدد اللي كتبه صاحب الطلب شامله)
-          addsToCount: states.get(p.donor_id) ?? false,
           createdAt: iso(p.created_at),
           updatedAt: iso(p.updated_at)
         };
@@ -341,18 +333,21 @@ export function createRequestsService(deps: RequestDependencies) {
     },
     // صاحب الطلب يأكد إن المتبرع تبرّع فعلًا. بيزوّد العدد واحد (مرة واحدة لكل متبرع)
     // ومبيقفلش الطلب لوحده: القفل قرار صاحب الطلب.
-    async confirmDonation(id: string, donorId: string, user: UserRow) {
+    async confirmDonation(
+      id: string,
+      donorId: string,
+      user: UserRow,
+      countMode: 'add' | 'already_counted'
+    ) {
       const row = await requireRequest(id);
       author(row, user);
       if (row.status !== 'open') throw new ConflictError('request is closed');
       if (!/^\d+$/.test(donorId)) throw new ValidationError('invalid donorId');
       const done = await transaction(async (query) => {
-        const state = await r.pledgeCountState(row.id, Number(donorId), query);
-        if (!state || state.confirmed_at) return null;
         if (!(await r.confirmPledge(row.id, Number(donorId), query)))
           return null;
-        // لو صاحب الطلب عدّل العدد بإيده بعد إقرار المتبرع، يبقى حاسبه: متزودش تاني
-        return state.adds
+        // الاختيار صريح من صاحب الطلب: يضيفه على العدد، ولا العدد اللي كاتبه شامله بالفعل
+        return countMode === 'add'
           ? r.addCollected(row.id, query)
           : r.current(row.id, query);
       });

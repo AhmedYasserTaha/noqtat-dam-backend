@@ -188,11 +188,6 @@ export function createRequestsRepository(q: Query) {
       await query(
         'UPDATE posts SET ' +
           keys.map((key, i) => key + ' = $' + (i + 1)).join(', ') +
-          (keys.includes('bags_collected')
-            ? ', count_edited_at = CASE WHEN bags_collected <> $' +
-              (keys.indexOf('bags_collected') + 1) +
-              ' THEN now() ELSE count_edited_at END'
-            : '') +
           ', updated_at = now() WHERE id = $' +
           (keys.length + 1),
         [...keys.map((key) => data[key]), id]
@@ -244,28 +239,6 @@ export function createRequestsRepository(q: Query) {
           )
         ).rows.length > 0
       );
-    },
-    // صاحب الطلب بيأكد إن المتبرع تبرّع فعلًا. مرة واحدة بس لكل متبرع.
-    // الكشف عن حالة التأكيد: هل التأكيد هيزوّد العدد ولا صاحب الطلب كان حاسب المتبرع بإيده
-    async pledgeCountState(id: number, donorId: number, query = q) {
-      const row = (
-        await query<{
-          status: string;
-          confirmed_at: Date | null;
-          updated_at: Date;
-          count_edited_at: Date | null;
-        }>(
-          'SELECT pl.status, pl.confirmed_at, pl.updated_at, p.count_edited_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.post_id = $1 AND pl.donor_id = $2',
-          [id, donorId]
-        )
-      ).rows[0];
-      if (!row) return null;
-      const alreadyCounted =
-        row.status === 'donated' &&
-        !!row.count_edited_at &&
-        new Date(row.count_edited_at).getTime() >=
-          new Date(row.updated_at).getTime();
-      return { ...row, adds: !row.confirmed_at && !alreadyCounted };
     },
     // صاحب الطلب بيأكد إن المتبرع تبرّع فعلًا. مرة واحدة بس لكل متبرع.
     async confirmPledge(id: number, donorId: number, query = q) {

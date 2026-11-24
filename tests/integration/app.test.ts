@@ -948,8 +948,7 @@ test('migrations are additive and safe to run again on a database that already h
     '001_reactions_reports_notifications.sql',
     '001_token_version.sql',
     '002_hospitals.sql',
-    '003_followups.sql',
-    '004_count_edited_at.sql'
+    '003_followups.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -1838,7 +1837,7 @@ test('confirming a donation: counts once, keeps self-report separate, never clos
   const confirm = (who: { token: string }, donorId: number) =>
     api.post(
       '/requests/' + id + '/pledges/' + donorId + '/confirm',
-      {},
+      { countMode: 'add' },
       who.token
     );
   // مش صاحب الطلب
@@ -1898,7 +1897,7 @@ test('confirming a donation: counts once, keeps self-report separate, never clos
   assert.equal(mine[0].confirmedByRequester, true);
 });
 
-test('manual count and per-donor confirmation never double count', async (t) => {
+test('manual count and per-donor confirmation: explicit choice, no guessing', async (t) => {
   const api = await start();
   t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
@@ -1915,60 +1914,54 @@ test('manual count and per-donor confirmation never double count', async (t) => 
       )
     ).json()
   ).id;
-  const wait = () => new Promise((res) => setTimeout(res, 30));
   const get = async () =>
     (await api.get('/requests/' + id, undefined, author.token)).json();
-  const pledges = async () =>
-    (
-      await api.get('/requests/' + id + '/pledges', undefined, author.token)
-    ).json();
-  const confirm = (donorId: number) =>
+  const confirm = (donorId: number, body: object = {}) =>
     api.post(
       '/requests/' + id + '/pledges/' + donorId + '/confirm',
-      {},
+      body,
       author.token
     );
-  // d1 بيقرّ بالتبرع، وبعده صاحب الطلب يكتب العدد 1 بإيده (حاسب d1)
-  await api.post('/requests/' + id + '/pledge', {}, d1.token);
-  await api.patch(
-    '/requests/' + id + '/pledge',
-    { status: 'donated' },
-    d1.token
-  );
-  await wait();
-  // تعديل بنفس القيمة (0) مبيعتبرش عدّ يدوي
-  await api.patch('/requests/' + id, { bagsCollected: 0 }, author.token);
-  let ps = await pledges();
-  assert.equal(ps[0].addsToCount, true);
+  for (const u of [d1, d2, d3])
+    await api.post('/requests/' + id + '/pledge', {}, u.token);
+  // بدون اختيار صريح: مرفوض ومفيش أي تغيير
+  assert.equal((await confirm(d1.user.id)).status, 400);
+  assert.equal((await confirm(d1.user.id, { countMode: 'maybe' })).status, 400);
+  assert.equal((await get()).bagsCollected, 0);
+  assert.equal((await get()).confirmedDonatedCount, 0);
+  // الكاتب حسب d1 في الرقم بإيده (1)، فيختار already_counted: متأكّد من غير زيادة
   await api.patch('/requests/' + id, { bagsCollected: 1 }, author.token);
-  await wait();
-  ps = await pledges();
-  assert.equal(ps[0].addsToCount, false);
-  assert.equal((await confirm(d1.user.id)).status, 200);
+  assert.equal(
+    (await confirm(d1.user.id, { countMode: 'already_counted' })).status,
+    200
+  );
   assert.equal((await get()).bagsCollected, 1);
   assert.equal((await get()).confirmedDonatedCount, 1);
-  // d2 بيقرّ بعد التعديل اليدوي: التأكيد بيزوّد
-  await api.post('/requests/' + id + '/pledge', {}, d2.token);
-  await api.patch(
-    '/requests/' + id + '/pledge',
-    { status: 'donated' },
-    d2.token
-  );
-  ps = await pledges();
+  // d2 مش محسوب: add بيزوّد
+  assert.equal((await confirm(d2.user.id, { countMode: 'add' })).status, 200);
+  assert.equal((await get()).bagsCollected, 2);
+  // تأكيد مكرر بأي اختيار: 409 ومفيش عدّ
+  assert.equal((await confirm(d2.user.id, { countMode: 'add' })).status, 409);
   assert.equal(
-    ps.find((p: { donorId: number }) => p.donorId === d2.user.id).addsToCount,
-    true
+    (await confirm(d2.user.id, { countMode: 'already_counted' })).status,
+    409
   );
-  assert.equal((await confirm(d2.user.id)).status, 200);
   assert.equal((await get()).bagsCollected, 2);
-  // تأكيد مكرر: لا زيادة
-  assert.equal((await confirm(d2.user.id)).status, 409);
-  assert.equal((await get()).bagsCollected, 2);
-  // التعديل اليدوي بعد التأكيد مطلق
-  await api.patch('/requests/' + id, { bagsCollected: 3 }, author.token);
-  await api.post('/requests/' + id + '/pledge', {}, d3.token);
-  assert.equal((await confirm(d3.user.id)).status, 200);
+  // طلبين متزامنين على نفس المتبرع: واحد بس ينجح
+  const [x, y] = await Promise.all([
+    confirm(d3.user.id, { countMode: 'add' }),
+    confirm(d3.user.id, { countMode: 'add' })
+  ]);
+  assert.deepEqual([x.status, y.status].sort(), [200, 409]);
   assert.equal((await get()).bagsCollected, 3);
+  assert.equal((await get()).confirmedDonatedCount, 3);
+  // العدد مكتمل: add مبيعدّيش المطلوب، والتعديل اليدوي لسه مطلق
+  assert.equal(
+    (await api.patch('/requests/' + id, { bagsCollected: 2 }, author.token))
+      .status,
+    200
+  );
+  assert.equal((await get()).bagsCollected, 2);
   assert.equal((await get()).confirmedDonatedCount, 3);
 });
 
