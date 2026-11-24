@@ -174,4 +174,4 @@ export function labelsFor(lang: Lang) {
       Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v[lang]]))
     ])
   );
-  }
+}
