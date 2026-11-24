@@ -7,13 +7,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { newDb } = require('pg-mem');
 const { createApp } = require('./app');
+const { migrate } = require('./migrate');
+const { sendSms } = require('./sms');
 const { normalizePhone } = require('./auth');
 
-async function start() {
+// TEST_DATABASE_URL=postgres://... بيشغّل نفس الاختبارات على PostgreSQL حقيقي (بيمسح الـ schema public
+// في القاعدة دي، فاستخدم قاعدة تجارب فاضية). من غيرها بيشتغل على pg-mem.
+async function makePool() {
+  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  if (process.env.TEST_DATABASE_URL) {
+    const { Pool } = require('pg');
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 4 });
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+    await pool.query(schema);
+    return pool;
+  }
   const db = newDb();
-  db.public.none(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+  db.public.none(schema);
   const { Pool } = db.adapters.createPg();
-  const app = createApp(new Pool(), { authRateMax: 1000 });
+  return new Pool();
+}
+
+async function start(options = {}) {
+  const pool = await makePool();
+  await migrate(pool, () => {});
+  const app = createApp(pool, { authRateMax: 1000, push: null, ...options });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -23,7 +41,7 @@ async function start() {
       headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  return { server, get: call('GET'), post: call('POST'), patch: call('PATCH'), del: call('DELETE') };
+  return { server, pool, app, close: async () => { server.close(); if (process.env.TEST_DATABASE_URL) await pool.end(); }, get: call('GET'), post: call('POST'), patch: call('PATCH'), put: call('PUT'), del: call('DELETE') };
 }
 
 const MANSOURA = { governorateId: 'EG13', districtId: null };
@@ -58,7 +76,7 @@ test('phone normalization', () => {
 
 test('auth: register with phone, login, duplicate, validation', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const { token, user } = await makeUser(api, '010 1234 5678');
   assert.ok(token);
   assert.equal(user.phone, '01012345678');
@@ -78,7 +96,7 @@ test('auth: register with phone, login, duplicate, validation', async (t) => {
 
 test('forgot/reset password', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   await makeUser(api, '01012345678');
   const unknown = await (await api.post('/auth/forgot-password', { phone: '01199999999' })).json();
   assert.deepEqual(unknown, { ok: true });
@@ -94,7 +112,7 @@ test('forgot/reset password', async (t) => {
 
 test('locations and profile (complete profile, toggles)', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const govs = await (await api.get('/locations/governorates')).json();
   assert.equal(govs.length, 27);
   const d = await firstDistrict(api, 'EG13');
@@ -122,7 +140,7 @@ test('locations and profile (complete profile, toggles)', async (t) => {
 
 test('blood requests: create, validation, feed filters, contact privacy', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
   const a = await makeUser(api, '01012345678');
   const b = await makeUser(api, '01112345678', { bloodType: 'O-', governorateId: 'EG13', districtId: d });
@@ -173,7 +191,7 @@ test('blood requests: create, validation, feed filters, contact privacy', async 
 
 test('pledge flow: contact privacy, self-reported donation, author-controlled bags', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
   const author = await makeUser(api, '01012345678');
   const d1 = await makeUser(api, '01112345678', { bloodType: 'O-' });
@@ -233,7 +251,7 @@ test('pledge flow: contact privacy, self-reported donation, author-controlled ba
 
 test('author: edit, cancel, delete; others blocked', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
   const a = await makeUser(api, '01012345678');
   const b = await makeUser(api, '01112345678');
@@ -258,7 +276,7 @@ test('author: edit, cancel, delete; others blocked', async (t) => {
 
 test('community posts and account deletion', async (t) => {
   const api = await start();
-  t.after(() => api.server.close());
+  t.after(() => api.close());
   const d = await firstDistrict(api, 'EG13');
   const a = await makeUser(api, '01012345678');
   const b = await makeUser(api, '01112345678');
@@ -275,4 +293,233 @@ test('community posts and account deletion', async (t) => {
   assert.equal((await api.get('/me', undefined, a.token)).status, 401);
   assert.equal((await (await api.get('/requests', undefined, b.token)).json()).items.length, 0);
   assert.equal((await (await api.get('/posts', undefined, b.token)).json()).items.length, 0);
+});
+
+test('migrations are additive and safe to run again on a database that already has data', async (t) => {
+  const pool = await makePool();
+  t.after(() => process.env.TEST_DATABASE_URL && pool.end());
+  await pool.query("INSERT INTO users (name, phone, password_hash, blood_type) VALUES ('قديم', '01012345678', 'x:y', 'A+')");
+  const first = await migrate(pool, () => {});
+  assert.deepEqual(first, ['001_reactions_reports_notifications.sql']);
+  assert.deepEqual(await migrate(pool, () => {}), []);
+  assert.equal((await pool.query('SELECT count(*) AS n FROM users')).rows[0].n, 1);
+});
+
+test('normal posts: like, dislike, switch, clear, only on normal posts', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678');
+  const c = await makeUser(api, '01212345678');
+  const p = await (await api.post('/posts', { text: 'مين يعرف مكان تبرع قريب؟' }, a.token)).json();
+  assert.deepEqual([p.likes, p.dislikes, p.myReaction, p.isMine], [0, 0, null, true]);
+
+  let r = await (await api.put('/posts/' + p.id + '/reaction', { reaction: 'like' }, b.token)).json();
+  assert.deepEqual([r.likes, r.dislikes, r.myReaction], [1, 0, 'like']);
+  r = await (await api.put('/posts/' + p.id + '/reaction', { reaction: 'dislike' }, c.token)).json();
+  assert.deepEqual([r.likes, r.dislikes, r.myReaction], [1, 1, 'dislike']);
+  r = await (await api.put('/posts/' + p.id + '/reaction', { reaction: 'dislike' }, b.token)).json();
+  assert.deepEqual([r.likes, r.dislikes, r.myReaction], [0, 2, 'dislike']);
+  r = await (await api.put('/posts/' + p.id + '/reaction', { reaction: null }, b.token)).json();
+  assert.deepEqual([r.likes, r.dislikes, r.myReaction], [0, 1, null]);
+
+  const list = await (await api.get('/posts', undefined, c.token)).json();
+  assert.deepEqual([list.items[0].dislikes, list.items[0].myReaction, list.items[0].isMine], [1, 'dislike', false]);
+  const home = await (await api.get('/home', undefined, c.token)).json();
+  assert.equal(home.posts[0].myReaction, 'dislike');
+
+  assert.equal((await api.put('/posts/' + p.id + '/reaction', { reaction: 'love' }, b.token)).status, 400);
+  assert.equal((await api.put('/posts/' + p.id + '/reaction', { reaction: 'like' })).status, 401);
+  assert.equal((await api.put('/posts/999/reaction', { reaction: 'like' }, b.token)).status, 404);
+  const req = await (await api.post('/requests', requestBody(d), a.token)).json();
+  assert.equal((await api.put('/posts/' + req.id + '/reaction', { reaction: 'like' }, b.token)).status, 404);
+  // الحذف بيمسح التفاعلات
+  assert.equal((await api.del('/posts/' + p.id, undefined, a.token)).status, 200);
+  assert.equal((await api.pool.query('SELECT count(*) AS n FROM post_reactions')).rows[0].n, 0);
+});
+
+test('reports: hide for the reporter, no self-report, one per user, valid reason', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678');
+  const c = await makeUser(api, '01212345678');
+  const req = await (await api.post('/requests', requestBody(d), a.token)).json();
+  const post = await (await api.post('/posts', { text: 'منشور مخالف' }, a.token)).json();
+
+  assert.equal((await api.post('/requests/' + req.id + '/report', { reason: 'fake' }, a.token)).status, 400);
+  assert.equal((await api.post('/requests/' + req.id + '/report', { reason: 'nope' }, b.token)).status, 400);
+  assert.equal((await api.post('/requests/' + req.id + '/report', { reason: 'fake', details: 'x'.repeat(501) }, b.token)).status, 400);
+  assert.equal((await api.post('/requests/' + req.id + '/report', { reason: 'fake', details: 'رقم المستشفى غلط' }, b.token)).status, 201);
+  assert.equal((await api.post('/requests/' + req.id + '/report', { reason: 'spam' }, b.token)).status, 200);
+  assert.equal((await api.post('/posts/' + post.id + '/report', { reason: 'abusive' }, b.token)).status, 201);
+  assert.equal((await api.post('/posts/999/report', { reason: 'spam' }, b.token)).status, 404);
+  assert.equal((await api.pool.query('SELECT count(*) AS n FROM reports')).rows[0].n, 2);
+
+  assert.equal((await (await api.get('/requests', undefined, b.token)).json()).items.length, 0);
+  assert.equal((await (await api.get('/posts', undefined, b.token)).json()).items.length, 0);
+  const home = await (await api.get('/home', undefined, b.token)).json();
+  assert.equal(home.requests.length + home.posts.length, 0);
+  // باقي الناس لسه بيشوفوه، وصاحبه كمان
+  assert.equal((await (await api.get('/requests', undefined, c.token)).json()).items.length, 1);
+  assert.equal((await (await api.get('/posts', undefined, c.token)).json()).items.length, 1);
+  assert.equal((await (await api.get('/requests/mine', undefined, a.token)).json()).items.length, 1);
+});
+
+test('notifications: new request in my governorate, pledge, status; inbox; FCM mock; dead token cleared', async (t) => {
+  const sent = [];
+  const push = { send: async (tokens, msg) => { sent.push({ tokens, msg }); return tokens.filter((x) => x === 'dead-token'); } };
+  const api = await start({ push });
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678', { name: 'صاحب الطلب' });
+  const near = await makeUser(api, '01112345678', { name: 'قريب', governorateId: 'EG13', districtId: d });
+  const far = await makeUser(api, '01212345678', { name: 'بعيد', governorateId: 'EG01', districtId: await firstDistrict(api, 'EG01') });
+  const off = await makeUser(api, '01512345678', { name: 'مش متاح', governorateId: 'EG13', districtId: d });
+  const dead = await makeUser(api, '01099999999', { name: 'توكن ميت', governorateId: 'EG13', districtId: d });
+  await api.patch('/me', { fcmToken: 'token-near' }, near.token);
+  await api.patch('/me', { fcmToken: 'token-far' }, far.token);
+  await api.patch('/me', { fcmToken: 'dead-token' }, dead.token);
+  await api.patch('/me', { isAvailable: false, fcmToken: 'token-off' }, off.token);
+  await api.patch('/me', { fcmToken: 'token-author' }, author.token);
+
+  const r = await (await api.post('/requests', requestBody(d), author.token)).json();
+  await api.app.locals.settle();
+  const inbox = async (u) => (await api.get('/me/notifications', undefined, u.token)).json();
+  const n = await inbox(near);
+  assert.equal(n.items.length, 1);
+  assert.equal(n.items[0].type, 'new_request');
+  assert.equal(n.items[0].postId, r.id);
+  assert.equal(n.unreadCount, 1);
+  assert.equal((await inbox(far)).items.length, 0);
+  assert.equal((await inbox(off)).items.length, 0);
+  assert.equal((await inbox(author)).items.length, 0);
+  assert.deepEqual(sent[0].tokens.sort(), ['dead-token', 'token-near']);
+  assert.ok(sent[0].msg.body.includes('B-'));
+  assert.equal((await api.pool.query("SELECT fcm_token FROM users WHERE phone = '01099999999'")).rows[0].fcm_token, null);
+
+  // الباك مبيبعتش رقم التواصل في الإشعار
+  assert.ok(!JSON.stringify(sent).includes('01099998888'));
+
+  await api.post('/requests/' + r.id + '/pledge', {}, near.token);
+  await api.app.locals.settle();
+  const a1 = await inbox(author);
+  assert.equal(a1.items[0].type, 'pledge');
+  assert.ok(a1.items[0].body.includes('قريب'));
+  assert.deepEqual(sent.at(-1).tokens, ['token-author']);
+
+  await api.patch('/requests/' + r.id + '/pledge', { status: 'donated' }, near.token);
+  await api.patch('/requests/' + r.id, { status: 'fulfilled' }, author.token);
+  await api.app.locals.settle();
+  assert.equal((await inbox(author)).items[0].type, 'pledge_update');
+  // اللي سجّل إنه تبرع مبقاش "في الطريق" فمفيش إشعار قفل ليه
+  assert.equal((await inbox(near)).items.filter((x) => x.type === 'request_status').length, 0);
+
+  const r2 = await (await api.post('/requests', requestBody(d, { urgency: 'within_24h' }), author.token)).json();
+  await api.post('/requests/' + r2.id + '/pledge', {}, near.token);
+  await api.patch('/requests/' + r2.id, { status: 'cancelled' }, author.token);
+  await api.app.locals.settle();
+  const n2 = await inbox(near);
+  assert.equal(n2.items[0].type, 'request_status');
+  assert.equal(n2.items[0].postId, r2.id);
+
+  // قراءة
+  assert.equal((await api.post('/me/notifications/read', {}, near.token)).status, 400);
+  assert.equal((await api.post('/me/notifications/read', { ids: [n2.items[0].id] }, near.token)).status, 200);
+  assert.equal((await inbox(near)).unreadCount, n2.unreadCount - 1);
+  await api.post('/me/notifications/read', { all: true }, near.token);
+  assert.equal((await inbox(near)).unreadCount, 0);
+  assert.equal((await inbox(far)).unreadCount, 0);
+  assert.equal((await (await api.get('/home', undefined, author.token)).json()).unreadNotifications > 0, true);
+
+  // نفس الجهاز مينفعش يفضل مربوط بحسابين
+  await api.patch('/me', { fcmToken: 'token-near' }, far.token);
+  assert.equal((await api.pool.query("SELECT fcm_token FROM users WHERE phone = '01112345678'")).rows[0].fcm_token, null);
+});
+
+test('notification failures never fail the request', async (t) => {
+  const push = { send: async () => { throw new Error('fcm down'); } };
+  const api = await start({ push });
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678', { governorateId: 'EG13', districtId: d });
+  await api.patch('/me', { fcmToken: 't' }, b.token);
+  assert.equal((await api.post('/requests', requestBody(d), a.token)).status, 201);
+  await api.app.locals.settle();
+  assert.equal((await (await api.get('/me/notifications', undefined, b.token)).json()).items.length, 1);
+});
+
+test('feed pagination: critical first, cursor never skips or repeats', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678');
+  const made = [];
+  for (let i = 0; i < 9; i++) {
+    const urgency = i % 3 === 0 ? 'critical' : 'within_24h';
+    made.push((await (await api.post('/requests', requestBody(d, { urgency }), a.token)).json()).id);
+  }
+  const seen = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const res = await (await api.get('/requests?limit=2' + (cursor ? '&cursor=' + cursor : ''), undefined, b.token)).json();
+    seen.push(...res.items.map((x) => x.id));
+    cursor = res.nextCursor;
+    pages++;
+  } while (cursor && pages < 10);
+  assert.equal(new Set(seen).size, 9);
+  assert.deepEqual([...seen].sort((x, y) => x - y), made);
+  const all = await (await api.get('/requests', undefined, b.token)).json();
+  assert.deepEqual(seen, all.items.map((x) => x.id));
+  assert.equal(all.nextCursor, null);
+  assert.equal((await api.get('/requests?cursor=abc', undefined, b.token)).status, 400);
+});
+
+test('password reset: capped per phone per hour (SMS costs money and can be abused)', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  await makeUser(api, '01012345678');
+  for (let i = 0; i < 5; i++) await api.post('/auth/forgot-password', { phone: '01012345678' });
+  assert.equal((await api.pool.query('SELECT count(*) AS n FROM password_resets')).rows[0].n, 3);
+});
+
+test('sms provider: twilio request shape, unknown provider and missing config fail', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 201 }; };
+  const env = { SMS_PROVIDER: 'twilio', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'tok', TWILIO_FROM: 'Noqtat' };
+  await sendSms('01012345678', 'كود 123456', env, fetchImpl);
+  assert.equal(calls[0].url, 'https://api.twilio.com/2010-04-01/Accounts/AC1/Messages.json');
+  const form = new URLSearchParams(calls[0].init.body);
+  assert.equal(form.get('To'), '+201012345678');
+  assert.equal(form.get('From'), 'Noqtat');
+  assert.equal(form.get('Body'), 'كود 123456');
+  assert.ok(calls[0].init.headers.authorization.startsWith('Basic '));
+  await assert.rejects(() => sendSms('01012345678', 'x', { SMS_PROVIDER: 'twilio' }, fetchImpl));
+  await assert.rejects(() => sendSms('01012345678', 'x', { SMS_PROVIDER: 'nope' }, fetchImpl));
+  await assert.rejects(() => sendSms('01012345678', 'x', { NODE_ENV: 'production' }, fetchImpl));
+  await assert.rejects(() => sendSms('01012345678', 'x', env, async () => ({ ok: false, status: 401 })));
+});
+
+test('account deletion also clears reactions, reports and notifications', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const a = await makeUser(api, '01012345678');
+  const b = await makeUser(api, '01112345678', { governorateId: 'EG13', districtId: d });
+  const p = await (await api.post('/posts', { text: 'x' }, a.token)).json();
+  await api.put('/posts/' + p.id + '/reaction', { reaction: 'like' }, b.token);
+  await api.post('/posts/' + p.id + '/report', { reason: 'spam' }, b.token);
+  await api.post('/requests', requestBody(d), a.token);
+  await api.app.locals.settle();
+  assert.equal((await api.del('/me', undefined, a.token)).status, 200);
+  for (const table of ['post_reactions', 'reports', 'notifications']) {
+    assert.equal((await api.pool.query('SELECT count(*) AS n FROM ' + table)).rows[0].n, 0, table);
+  }
+  assert.equal((await api.get('/me', undefined, b.token)).status, 200);
+  assert.equal((await api.del('/me', undefined, b.token)).status, 200);
 });

@@ -5,10 +5,14 @@ const {
 } = require('./auth');
 const locations = require('./locations');
 const { sendSms } = require('./sms');
+const { createPush } = require('./push');
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const URGENCIES = ['critical', 'within_24h', 'scheduled'];
 const MAX_BAGS = 20;
+const REPORT_REASONS = ['spam', 'fake', 'abusive', 'sensitive_info', 'other'];
+const MAX_NOTIFY_RECIPIENTS = 1000;
+const SMS_PER_PHONE_PER_HOUR = 3;
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 const isStr = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -67,12 +71,18 @@ function requestOut(p, ctx) {
   };
 }
 
-function postOut(p) {
+function postOut(p, ctx = {}) {
+  const { viewerId, counts = {}, mine = {} } = ctx;
+  const c = counts[p.id] || {};
   return {
     id: p.id,
     authorId: p.author_id,
     authorName: p.author_name,
+    isMine: viewerId !== undefined && p.author_id === viewerId,
     text: p.text,
+    likes: c.like || 0,
+    dislikes: c.dislike || 0,
+    myReaction: mine[p.id] || null,
     createdAt: iso(p.created_at),
   };
 }
@@ -83,6 +93,48 @@ function createApp(pool, options = {}) {
   const auth = authRequired(pool);
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 });
   const q = (sql, params) => pool.query(sql, params);
+  const push = options.push !== undefined ? options.push : createPush();
+
+  // شغل في الخلفية (الإشعارات). app.locals.settle() بيستنّاها في الاختبارات.
+  const pending = new Set();
+  const background = (promise) => {
+    const p = promise.catch((err) => console.error('background task failed', err.message)).finally(() => pending.delete(p));
+    pending.add(p);
+  };
+  app.locals.settle = async () => { while (pending.size) await Promise.all([...pending]); };
+
+  // يخزّن إشعار لكل مستخدم في userIds وبعدين يبعت FCM لو متفعّل. أخطاء الإرسال مبتوقفش الطلب.
+  async function notify(userIds, { type, postId = null, title, body }) {
+    if (!userIds.length) return;
+    for (const id of userIds) {
+      await q('INSERT INTO notifications (user_id, type, post_id, title, body) VALUES ($1,$2,$3,$4,$5)', [id, type, postId, title, body]);
+    }
+    if (!push) return;
+    const list = userIds.map(Number).filter(Number.isInteger).join(',');
+    const t = await q(`SELECT fcm_token FROM users WHERE id IN (${list}) AND notifications_enabled = true AND fcm_token IS NOT NULL`);
+    const tokens = [...new Set(t.rows.map((r) => r.fcm_token))];
+    if (!tokens.length) return;
+    const dead = await push.send(tokens, { title, body, data: { type, postId: postId ?? '' } });
+    for (const token of dead || []) await q('UPDATE users SET fcm_token = NULL WHERE fcm_token = $1', [token]);
+  }
+
+  // مخفي عن المستخدم اللي بلّغ عنه (مش بنخفيه عن الباقي: البلاغ بيتراجع يدويًا)
+  const notReported = (viewerParam) =>
+    ` AND p.id NOT IN (SELECT post_id FROM reports WHERE reporter_id = ${viewerParam})`;
+
+  async function decoratePosts(rows, viewerId) {
+    const ids = rows.map((r) => r.id);
+    const counts = {};
+    const mine = {};
+    if (ids.length) {
+      const list = ids.map(Number).join(',');
+      const c = await q(`SELECT post_id, value, count(*) AS n FROM post_reactions WHERE post_id IN (${list}) GROUP BY post_id, value`);
+      for (const r of c.rows) (counts[r.post_id] ||= {})[Number(r.value) === 1 ? 'like' : 'dislike'] = Number(r.n);
+      const m = await q(`SELECT post_id, value FROM post_reactions WHERE user_id = $1 AND post_id IN (${list})`, [viewerId]);
+      for (const r of m.rows) mine[r.post_id] = Number(r.value) === 1 ? 'like' : 'dislike';
+    }
+    return rows.map((p) => postOut(p, { viewerId, counts, mine }));
+  }
 
   async function decorate(rows, viewerId) {
     const ids = rows.map((r) => r.id);
@@ -153,6 +205,11 @@ function createApp(pool, options = {}) {
     if (!normalized) return bad(res, 'invalid phone number');
     const r = await q('SELECT id FROM users WHERE phone = $1', [normalized]);
     if (r.rows[0]) {
+      // حد لعدد الرسائل لنفس الرقم (الرسائل بتتكلف فلوس وممكن تتستغل في إزعاج صاحب الرقم)
+      const recent = await q('SELECT count(*) AS n FROM password_resets WHERE user_id = $1 AND created_at > $2', [
+        r.rows[0].id, new Date(Date.now() - 60 * 60 * 1000),
+      ]);
+      if (Number(recent.rows[0].n) >= SMS_PER_PHONE_PER_HOUR) return res.json({ ok: true });
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       await q('UPDATE password_resets SET used = true WHERE user_id = $1 AND used = false', [r.rows[0].id]);
       await q('INSERT INTO password_resets (user_id, code_hash, expires_at) VALUES ($1,$2,$3)', [
@@ -246,6 +303,8 @@ function createApp(pool, options = {}) {
     if (b.fcmToken !== undefined) {
       if (b.fcmToken !== null && !isStr(b.fcmToken)) return bad(res, 'invalid fcmToken');
       add('fcm_token', b.fcmToken);
+      // نفس الجهاز مينفعش يبقى مربوط بحسابين (إشعارات حساب لحساب تاني)
+      if (b.fcmToken !== null) await q('UPDATE users SET fcm_token = NULL WHERE fcm_token = $1 AND id <> $2', [b.fcmToken, req.user.id]);
     }
     if (!sets.length) return bad(res, 'nothing to update');
     params.push(req.user.id);
@@ -291,6 +350,12 @@ function createApp(pool, options = {}) {
     const id = req.user.id;
     await q('DELETE FROM pledges WHERE donor_id = $1', [id]);
     await q('DELETE FROM pledges WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
+    await q('DELETE FROM post_reactions WHERE user_id = $1', [id]);
+    await q('DELETE FROM post_reactions WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
+    await q('DELETE FROM reports WHERE reporter_id = $1', [id]);
+    await q('DELETE FROM reports WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
+    await q('DELETE FROM notifications WHERE user_id = $1', [id]);
+    await q('DELETE FROM notifications WHERE post_id IN (SELECT id FROM posts WHERE author_id = $1)', [id]);
     await q('DELETE FROM posts WHERE author_id = $1', [id]);
     await q('DELETE FROM password_resets WHERE user_id = $1', [id]);
     await q('DELETE FROM users WHERE id = $1', [id]);
@@ -366,6 +431,19 @@ function createApp(pool, options = {}) {
     );
     const row = await loadRequest(r.rows[0].id);
     res.status(201).json((await decorate([row], req.user.id))[0]);
+    // إشعار لكل المتاحين في نفس المحافظة (من غير أي حساب توافق فصائل)
+    background((async () => {
+      const u = await q(
+        `SELECT id FROM users WHERE governorate_id = $1 AND is_available = true AND notifications_enabled = true AND id <> $2 ORDER BY id LIMIT ${MAX_NOTIFY_RECIPIENTS}`,
+        [out.governorate_id, req.user.id]
+      );
+      await notify(u.rows.map((x) => x.id), {
+        type: 'new_request',
+        postId: row.id,
+        title: 'طلب دم جديد في محافظتك',
+        body: out.blood_type + ' · ' + out.bags_needed + ' أكياس · ' + out.hospital_name,
+      });
+    })());
   });
 
   // الفيد: filter = all | urgent | my_blood | nearby ، وممكن bloodType/governorateId/districtId
@@ -373,9 +451,10 @@ function createApp(pool, options = {}) {
     const { filter = 'all', bloodType, governorateId, districtId, before } = req.query;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     if (!['all', 'urgent', 'my_blood', 'nearby'].includes(filter)) return bad(res, 'invalid filter');
-    const params = [new Date()];
-    let where = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)";
+    const params = [new Date(), req.user.id];
+    let where = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)" + notReported('$2');
     const add = (sql, v) => { params.push(v); where += sql.replace('?', '$' + params.length); };
+    const rank = "(CASE WHEN p.urgency = 'critical' THEN 0 ELSE 1 END)";
     if (filter === 'urgent') where += " AND p.urgency = 'critical'";
     if (filter === 'my_blood') add(' AND p.blood_type = ?', req.user.blood_type); // نفس فصيلتي بالظبط
     if (filter === 'nearby') {
@@ -389,24 +468,34 @@ function createApp(pool, options = {}) {
     }
     if (governorateId !== undefined) add(' AND p.governorate_id = ?', String(governorateId));
     if (districtId !== undefined) add(' AND p.district_id = ?', String(districtId));
-    if (before !== undefined) {
+    // الترتيب: عاجل جدًا الأول، وبعدين الأحدث. الصفحة اللي بعدها بـ cursor ("rank-id") عشان
+    // الترتيب ده ميتلخبطش. before (رقم بس) قديم: بيفلتر بالـ id بس وممكن يفوّت طلبات مع الترتيب ده.
+    const { cursor } = req.query;
+    if (cursor !== undefined) {
+      const m = /^([01])-(\d+)$/.exec(String(cursor));
+      if (!m) return bad(res, 'invalid cursor');
+      params.push(Number(m[1]), Number(m[2]));
+      where += ` AND (${rank} > $${params.length - 1} OR (${rank} = $${params.length - 1} AND p.id < $${params.length}))`;
+    } else if (before !== undefined) {
       if (!/^\d+$/.test(String(before))) return bad(res, 'invalid before');
       add(' AND p.id < ?', Number(before));
     }
-    // عاجل جدًا الأول، وبعدين الأحدث
-    const r = await q(
-      REQ_SELECT + where + " ORDER BY CASE WHEN p.urgency = 'critical' THEN 0 ELSE 1 END, p.id DESC LIMIT " + limit,
-      params
-    );
+    const r = await q(REQ_SELECT + where + ` ORDER BY ${rank}, p.id DESC LIMIT ` + limit, params);
     const items = await decorate(r.rows, req.user.id);
-    res.json({ items, nextBefore: r.rows.length === limit ? r.rows[r.rows.length - 1].id : null });
+    const last = r.rows[r.rows.length - 1];
+    res.json({
+      items,
+      nextCursor: r.rows.length === limit ? (last.urgency === 'critical' ? '0-' : '1-') + last.id : null,
+      nextBefore: r.rows.length === limit ? last.id : null,
+    });
   });
 
   // شاشة "طلباتي": tab = active | completed | cancelled (المنتهي ميعاده بيظهر في cancelled)
   app.get('/requests/mine', auth, async (req, res) => {
     const tab = req.query.tab || 'active';
     if (!['active', 'completed', 'cancelled'].includes(tab)) return bad(res, 'invalid tab');
-    const params = [req.user.id, new Date()];
+    // PostgreSQL الحقيقي بيرفض parameters زيادة مش مستخدمة، فـ $2 بيتبعت للتابات اللي بتستخدمه بس
+    const params = tab === 'completed' ? [req.user.id] : [req.user.id, new Date()];
     let cond;
     if (tab === 'active') cond = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $2)";
     else if (tab === 'completed') cond = " AND p.status = 'fulfilled'";
@@ -438,8 +527,19 @@ function createApp(pool, options = {}) {
     const params = keys.map((k) => out[k]);
     params.push(row.id);
     await q('UPDATE posts SET ' + keys.map((k, i) => k + ' = $' + (i + 1)).join(', ') + ' WHERE id = $' + params.length, params);
-    if (body.status === 'cancelled') {
-      await q("UPDATE pledges SET status = 'cancelled', updated_at = now() WHERE post_id = $1 AND status = 'on_the_way'", [row.id]);
+    if (body.status === 'cancelled' || body.status === 'fulfilled') {
+      const active = await q("SELECT donor_id FROM pledges WHERE post_id = $1 AND status = 'on_the_way'", [row.id]);
+      if (body.status === 'cancelled') {
+        await q("UPDATE pledges SET status = 'cancelled', updated_at = now() WHERE post_id = $1 AND status = 'on_the_way'", [row.id]);
+      }
+      background(notify(active.rows.map((x) => x.donor_id), {
+        type: 'request_status',
+        postId: row.id,
+        title: body.status === 'fulfilled' ? 'الطلب اتقفل' : 'الطلب اتلغى',
+        body: body.status === 'fulfilled'
+          ? 'صاحب الطلب سجّل إن الطلب (' + row.blood_type + ' · ' + row.hospital_name + ') اتغطى. شكرًا لتعهدك.'
+          : 'صاحب الطلب لغى الطلب (' + row.blood_type + ' · ' + row.hospital_name + ').',
+      }));
     }
     res.json((await decorate([await loadRequest(row.id)], req.user.id))[0]);
   });
@@ -449,6 +549,8 @@ function createApp(pool, options = {}) {
     if (!row) return res.status(404).json({ error: 'request not found' });
     if (row.author_id !== req.user.id) return res.status(403).json({ error: 'not your request' });
     await q('DELETE FROM pledges WHERE post_id = $1', [row.id]);
+    await q('DELETE FROM notifications WHERE post_id = $1', [row.id]);
+    await q('DELETE FROM reports WHERE post_id = $1', [row.id]);
     await q('DELETE FROM posts WHERE id = $1', [row.id]);
     res.json({ ok: true });
   });
@@ -483,6 +585,12 @@ function createApp(pool, options = {}) {
       await q("INSERT INTO pledges (post_id, donor_id, status) VALUES ($1,$2,'on_the_way')", [row.id, req.user.id]);
     }
     res.status(201).json((await decorate([row], req.user.id))[0]);
+    background(notify([row.author_id], {
+      type: 'pledge',
+      postId: row.id,
+      title: 'حد هيتبرع لطلبك',
+      body: req.user.name + ' ضغط «هتبرع» على طلبك (' + row.blood_type + ' · ' + row.hospital_name + ').',
+    }));
   });
 
   // المتبرع يسجّل "تم التبرع" (إقرار منه، مش تأكيد طبي) أو يلغي
@@ -498,6 +606,12 @@ function createApp(pool, options = {}) {
         [row.id, req.user.id]
       );
       if (!pl.rows[0]) return res.status(409).json({ error: 'no active pledge' });
+      background(notify([row.author_id], {
+        type: 'pledge_update',
+        postId: row.id,
+        title: 'متبرع سجّل إنه تبرّع',
+        body: req.user.name + ' سجّل بنفسه إنه تبرّع لطلبك (' + row.blood_type + '). ده إقرار منه ومش متحقق منه.',
+      }));
     } else {
       const pl = await q(
         "UPDATE pledges SET status = 'cancelled', updated_at = now() WHERE post_id = $1 AND donor_id = $2 AND status = 'on_the_way' RETURNING donor_id",
@@ -508,39 +622,133 @@ function createApp(pool, options = {}) {
     res.json((await decorate([await loadRequest(row.id)], req.user.id))[0]);
   });
 
-  // ---------- منشورات المجتمع ----------
+  // ---------- منشورات المجتمع (type = 'normal') ----------
+
+  const POST_SELECT =
+    "SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.type = 'normal'";
+
+  async function loadPost(id) {
+    if (!/^\d+$/.test(String(id))) return null;
+    const r = await q(POST_SELECT + ' AND p.id = $1', [id]);
+    return r.rows[0] || null;
+  }
 
   app.post('/posts', auth, async (req, res) => {
     const text = (req.body || {}).text;
     if (!isStr(text) || text.length > 1000) return bad(res, 'text is required (max 1000 characters)');
     const r = await q("INSERT INTO posts (author_id, type, text) VALUES ($1,'normal',$2) RETURNING id", [req.user.id, text.trim()]);
-    const p = await q('SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.id = $1', [r.rows[0].id]);
-    res.status(201).json(postOut(p.rows[0]));
+    res.status(201).json((await decoratePosts([await loadPost(r.rows[0].id)], req.user.id))[0]);
   });
 
   app.get('/posts', auth, async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
-    const params = [];
+    const params = [req.user.id];
+    let where = notReported('$1');
+    if (req.query.before !== undefined) {
+      if (!/^\d+$/.test(String(req.query.before))) return bad(res, 'invalid before');
+      params.push(Number(req.query.before));
+      where += ' AND p.id < $2';
+    }
+    const r = await q(POST_SELECT + where + ' ORDER BY p.id DESC LIMIT ' + limit, params);
+    res.json({
+      items: await decoratePosts(r.rows, req.user.id),
+      nextBefore: r.rows.length === limit ? r.rows[r.rows.length - 1].id : null,
+    });
+  });
+
+  app.get('/posts/:id', auth, async (req, res) => {
+    const row = await loadPost(req.params.id);
+    if (!row) return res.status(404).json({ error: 'post not found' });
+    res.json((await decoratePosts([row], req.user.id))[0]);
+  });
+
+  app.delete('/posts/:id', auth, async (req, res) => {
+    const row = await loadPost(req.params.id);
+    if (!row) return res.status(404).json({ error: 'post not found' });
+    if (row.author_id !== req.user.id) return res.status(403).json({ error: 'not your post' });
+    await q('DELETE FROM post_reactions WHERE post_id = $1', [row.id]);
+    await q('DELETE FROM reports WHERE post_id = $1', [row.id]);
+    await q('DELETE FROM posts WHERE id = $1', [row.id]);
+    res.json({ ok: true });
+  });
+
+  // لايك / ديسلايك: { reaction: "like" | "dislike" | null }. null بيشيل تفاعلك.
+  // الضغط على نفس التفاعل مرتين من التطبيق بيبعت null. ينفع على المنشورات العادية بس.
+  app.put('/posts/:id/reaction', auth, async (req, res) => {
+    const row = await loadPost(req.params.id);
+    if (!row) return res.status(404).json({ error: 'post not found' });
+    const reaction = (req.body || {}).reaction;
+    if (reaction !== null && reaction !== 'like' && reaction !== 'dislike') return bad(res, 'reaction must be like, dislike or null');
+    const existing = await q('SELECT value FROM post_reactions WHERE post_id = $1 AND user_id = $2', [row.id, req.user.id]);
+    if (reaction === null) {
+      await q('DELETE FROM post_reactions WHERE post_id = $1 AND user_id = $2', [row.id, req.user.id]);
+    } else {
+      const value = reaction === 'like' ? 1 : -1;
+      if (existing.rows[0]) {
+        await q('UPDATE post_reactions SET value = $1, updated_at = now() WHERE post_id = $2 AND user_id = $3', [value, row.id, req.user.id]);
+      } else {
+        await q('INSERT INTO post_reactions (post_id, user_id, value) VALUES ($1,$2,$3)', [row.id, req.user.id, value]);
+      }
+    }
+    res.json((await decoratePosts([row], req.user.id))[0]);
+  });
+
+  // ---------- بلاغات (طلب دم أو منشور) ----------
+
+  async function reportHandler(req, res) {
+    if (!/^\d+$/.test(String(req.params.id))) return res.status(404).json({ error: 'post not found' });
+    const r = await q('SELECT id, author_id FROM posts WHERE id = $1', [req.params.id]);
+    const post = r.rows[0];
+    if (!post) return res.status(404).json({ error: 'post not found' });
+    if (post.author_id === req.user.id) return bad(res, 'cannot report your own post');
+    const { reason, details = null } = req.body || {};
+    if (!REPORT_REASONS.includes(reason)) return bad(res, 'invalid reason');
+    if (details !== null && (typeof details !== 'string' || details.length > 500)) return bad(res, 'details must be at most 500 characters');
+    const dup = await q('SELECT id FROM reports WHERE post_id = $1 AND reporter_id = $2', [post.id, req.user.id]);
+    if (!dup.rows[0]) {
+      await q('INSERT INTO reports (post_id, reporter_id, reason, details) VALUES ($1,$2,$3,$4)', [
+        post.id, req.user.id, reason, details && details.trim() ? details.trim() : null,
+      ]);
+    }
+    // اللي بلّغ مبيشوفش المنشور تاني. مراجعة البلاغات يدوية (شوف README).
+    res.status(dup.rows[0] ? 200 : 201).json({ ok: true });
+  }
+  app.post('/posts/:id/report', auth, reportHandler);
+  app.post('/requests/:id/report', auth, reportHandler);
+
+  // ---------- صندوق الإشعارات ----------
+
+  app.get('/me/notifications', auth, async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const params = [req.user.id];
     let where = '';
     if (req.query.before !== undefined) {
       if (!/^\d+$/.test(String(req.query.before))) return bad(res, 'invalid before');
       params.push(Number(req.query.before));
-      where = ' AND p.id < $1';
+      where = ' AND id < $2';
     }
-    const r = await q(
-      "SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.type = 'normal'" +
-        where + ' ORDER BY p.id DESC LIMIT ' + limit,
-      params
-    );
-    res.json({ items: r.rows.map(postOut), nextBefore: r.rows.length === limit ? r.rows[r.rows.length - 1].id : null });
+    const r = await q('SELECT * FROM notifications WHERE user_id = $1' + where + ' ORDER BY id DESC LIMIT ' + limit, params);
+    const unread = await q('SELECT count(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [req.user.id]);
+    res.json({
+      items: r.rows.map((n) => ({
+        id: n.id, type: n.type, postId: n.post_id, title: n.title, body: n.body,
+        read: n.read_at !== null, createdAt: iso(n.created_at),
+      })),
+      unreadCount: Number(unread.rows[0].n),
+      nextBefore: r.rows.length === limit ? r.rows[r.rows.length - 1].id : null,
+    });
   });
 
-  app.delete('/posts/:id', auth, async (req, res) => {
-    if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'post not found' });
-    const r = await q("SELECT author_id FROM posts WHERE id = $1 AND type = 'normal'", [req.params.id]);
-    if (!r.rows[0]) return res.status(404).json({ error: 'post not found' });
-    if (r.rows[0].author_id !== req.user.id) return res.status(403).json({ error: 'not your post' });
-    await q('DELETE FROM posts WHERE id = $1', [req.params.id]);
+  // { all: true } أو { ids: [..] }
+  app.post('/me/notifications/read', auth, async (req, res) => {
+    const { all, ids } = req.body || {};
+    if (all === true) {
+      await q('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [req.user.id]);
+    } else if (Array.isArray(ids) && ids.length && ids.length <= 100 && ids.every((i) => Number.isInteger(i))) {
+      await q(`UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND id IN (${ids.join(',')})`, [req.user.id]);
+    } else {
+      return bad(res, 'send { all: true } or { ids: [...] }');
+    }
     res.json({ ok: true });
   });
 
@@ -549,16 +757,15 @@ function createApp(pool, options = {}) {
   app.get('/home', auth, async (req, res) => {
     const u = req.user;
     const now = new Date();
-    const openCond = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)";
+    const openCond = " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)" + notReported('$2');
     const urgent = await q(
       REQ_SELECT + openCond + " AND p.urgency = 'critical'" +
-        (u.governorate_id ? ' AND p.governorate_id = $2' : '') + ' ORDER BY p.id DESC LIMIT 1',
-      u.governorate_id ? [now, u.governorate_id] : [now]
+        (u.governorate_id ? ' AND p.governorate_id = $3' : '') + ' ORDER BY p.id DESC LIMIT 1',
+      u.governorate_id ? [now, u.id, u.governorate_id] : [now, u.id]
     );
-    const recent = await q(REQ_SELECT + openCond + ' ORDER BY p.id DESC LIMIT 10', [now]);
-    const posts = await q(
-      "SELECT p.*, u.name AS author_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.type = 'normal' ORDER BY p.id DESC LIMIT 10"
-    );
+    const recent = await q(REQ_SELECT + openCond + ' ORDER BY p.id DESC LIMIT 10', [now, u.id]);
+    const posts = await q(POST_SELECT + notReported('$1') + ' ORDER BY p.id DESC LIMIT 10', [u.id]);
+    const unread = await q('SELECT count(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [u.id]);
     const me = publicUser(u);
     res.json({
       // بيانات بيسجلها المستخدم بنفسه. التطبيق مبيحكمش على أهلية التبرع طبيًا.
@@ -570,7 +777,8 @@ function createApp(pool, options = {}) {
       },
       closestUrgentRequest: urgent.rows[0] ? (await decorate(urgent.rows, u.id))[0] : null,
       requests: await decorate(recent.rows, u.id),
-      posts: posts.rows.map(postOut),
+      posts: await decoratePosts(posts.rows, u.id),
+      unreadNotifications: Number(unread.rows[0].n),
     });
   });
 
