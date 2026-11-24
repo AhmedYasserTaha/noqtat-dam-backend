@@ -1,0 +1,122 @@
+[
+ {
+  "nameAr": "مستشفى السنبلاوين العام",
+  "nameEn": "Al Senblawain General Hospital",
+  "governorateId": "EG12",
+  "districtId": "EG1205",
+  "latitude": 30.890308,
+  "longitude": 31.460137,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/952607175"
+ },
+ {
+  "nameAr": "مستشفي المنصورة العسكري",
+  "nameEn": "Mansoura Military Hospital",
+  "governorateId": "EG12",
+  "districtId": "EG1203",
+  "latitude": 31.02009,
+  "longitude": 31.395963,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/579435682"
+ },
+ {
+  "nameAr": "المستشفى الدولي",
+  "nameEn": "International Hospital",
+  "governorateId": "EG12",
+  "districtId": "EG1201",
+  "latitude": 31.031748,
+  "longitude": 31.390572,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/587301910"
+ },
+ {
+  "nameAr": "مستشفى الأهرام التخصصي",
+  "nameEn": null,
+  "governorateId": "EG12",
+  "districtId": "EG1202",
+  "latitude": 31.054478,
+  "longitude": 31.41045,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "node/14247726101"
+ },
+ {
+  "nameAr": "مستشفى دميرة للصحة النفسية وعلاج الإدمان",
+  "nameEn": "Demira Hospital for Mental Health",
+  "governorateId": "EG12",
+  "districtId": "EG1211",
+  "latitude": 31.134735,
+  "longitude": 31.379427,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "node/13914672017"
+ },
+ {
+  "nameAr": "مستشفي الصدر",
+  "nameEn": null,
+  "governorateId": "EG12",
+  "districtId": "EG1201",
+  "latitude": 31.032597,
+  "longitude": 31.372819,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/772347551"
+ },
+ {
+  "nameAr": "مستشفى منشأة الاخوة الخيرى",
+  "nameEn": "Mansheyat Al-Ikhwa Charity Hospital",
+  "governorateId": "EG12",
+  "districtId": "EG1204",
+  "latitude": 30.930123,
+  "longitude": 31.361817,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/143901025"
+ },
+ {
+  "nameAr": "مستشفي التكامل الصحي",
+  "nameEn": null,
+  "governorateId": "EG12",
+  "districtId": "EG1204",
+  "latitude": 30.808327,
+  "longitude": 31.273555,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/982219316"
+ },
+ {
+  "nameAr": "مستشفى التكامل بميت محسن",
+  "nameEn": null,
+  "governorateId": "EG12",
+  "districtId": "EG1212",
+  "latitude": 30.735241,
+  "longitude": 31.272842,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "node/4754465334"
+ },
+ {
+  "nameAr": "مستشفى الجزيرة الدولى - السلاب",
+  "nameEn": "Gezeera International Hospital - El Sallab",
+  "governorateId": "EG12",
+  "districtId": "EG1203",
+  "latitude": 31.045395,
+  "longitude": 31.365648,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "node/3118523495"
+ },
+ {
+  "nameAr": "مستشفى الرمد",
+  "nameEn": "Hospital of Ophthalmology",
+  "governorateId": "EG12",
+  "districtId": "EG1203",
+  "latitude": 31.044082,
+  "longitude": 31.365008,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/1244830060"
+ },
+ {
+  "nameAr": "مستشفى الكردي",
+  "nameEn": null,
+  "governorateId": "EG12",
+  "districtId": "EG1214",
+  "latitude": 31.164888,
+  "longitude": 31.765583,
+  "source": "OpenStreetMap contributors (ODbL) via HDX hotosm_egy_health_facilities, export 2026-11-16",
+  "sourceRef": "way/805590631"
+ }
+]

@@ -1,0 +1,101 @@
+[
+ {
+  "id": "node/2007861753",
+  "name": "Makka Hospital",
+  "name_en": null,
+  "lat": 30.884448,
+  "lon": 31.457497,
+  "adm2": "Sinbillawin",
+  "reason": "no Arabic name in OSM"
+ },
+ {
+  "id": "node/5587465366",
+  "name": "Tabarak Hospital",
+  "name_en": null,
+  "lat": 31.04573,
+  "lon": 31.39453,
+  "adm2": "El Mansora 1",
+  "reason": "no Arabic name in OSM"
+ },
+ {
+  "id": "node/3119668295",
+  "name": "Al-Hekma Hospital",
+  "name_en": null,
+  "lat": 31.047541,
+  "lon": 31.388628,
+  "adm2": "El Mansora 1",
+  "reason": "no Arabic name in OSM"
+ },
+ {
+  "id": "way/360884543",
+  "name": "Main Hospital",
+  "name_en": null,
+  "lat": 31.147203,
+  "lon": 31.543996,
+  "adm2": "Dikirnis",
+  "reason": "no Arabic name in OSM"
+ },
+ {
+  "id": "node/4765039480",
+  "name": "عيادة أ.د. محمد أبوحجازى لطب المخ والأعصاب Prof.Dr. Mohammad Abu-Hegazy, Neurology Consultant",
+  "lat": 31.047496,
+  "lon": 31.384446,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/5900240797",
+  "name": "التأمين الصحي",
+  "lat": 31.04278,
+  "lon": 31.378309,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/8764103654",
+  "name": "العيادات التخصصية",
+  "lat": 31.042599,
+  "lon": 31.365104,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/13918712584",
+  "name": "صيدلية الشوا - Elshawwa Pharmacy",
+  "lat": 31.042198,
+  "lon": 31.378287,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/11050738962",
+  "name": "الوحدة الصحية بقرية دروة",
+  "lat": 30.866367,
+  "lon": 31.362393,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/8764103655",
+  "name": "برنامج متابعة وليدك (2) - العيادات التخصصية",
+  "lat": 31.044238,
+  "lon": 31.365578,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/10651046978",
+  "name": "الوحدة الصحية بالعصافرة",
+  "lat": 31.171505,
+  "lon": 32.017292,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/11931736707",
+  "name": "الوحدة الصحية بأبو جلال",
+  "lat": 31.282633,
+  "lon": 31.561935,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ },
+ {
+  "id": "node/6263853464",
+  "name": "الوحدة الصحية بجمصة",
+  "lat": 31.435574,
+  "lon": 31.558959,
+  "reason": "tagged hospital in OSM but name is a clinic/pharmacy/health unit/insurance office, not imported"
+ }
+]
