@@ -2,6 +2,9 @@ import type { Query } from '../../db/types';
 import type { UserRow } from './users.types';
 export function createUsersRepository(q: Query) {
  return {
+  async count(){return Number((await q<{n:string}>('SELECT count(*) AS n FROM users')).rows[0]!.n);},
+  async matchingIds(search:string){return (await q<{id:number}>('SELECT id FROM users WHERE name ILIKE $1',['%'+search+'%'])).rows.map(row=>row.id);},
+  async adminList(search:string,before?:string){const params:unknown[]=[];let where=' WHERE 1=1';if(search){params.push('%'+search+'%');where+=' AND (name ILIKE $1 OR phone ILIKE $1)';}if(before){params.push(before);where+=' AND id < $'+params.length;}return (await q<UserRow>('SELECT id,name,phone,blood_type,governorate_id,district_id,is_available,donations_count,created_at FROM users'+where+' ORDER BY id DESC LIMIT 26',params)).rows;},
   async find(id:number,query=q){return (await query<UserRow>('SELECT * FROM users WHERE id = $1',[id])).rows[0]||null;},
   async byPhone(phone:string,query=q){return (await query<UserRow>('SELECT * FROM users WHERE phone = $1',[phone])).rows[0]||null;},
   async update(id:number,data:Partial<UserRow>,query=q){const keys=Object.keys(data) as (keyof UserRow)[];return (await query<UserRow>('UPDATE users SET '+keys.map((key,i)=>key+' = $'+(i+1)).join(', ')+' WHERE id = $'+(keys.length+1)+' RETURNING *',[...keys.map(key=>data[key]),id])).rows[0]!;},

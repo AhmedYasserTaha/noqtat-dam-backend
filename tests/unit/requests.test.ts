@@ -27,3 +27,6 @@ import {createUsersService} from '../../src/modules/users/users.service';
 import {createUsersRepository} from '../../src/modules/users/users.repository';
 import {ValidationError} from '../../src/errors';
 test('users service rejects an empty profile update before writing',async()=>{const service=createUsersService(createUsersRepository(unexpected));await assert.rejects(service.update({},user),ValidationError);});
+
+import {createAdminService} from '../../src/modules/admin/admin.service';
+test('admin service rejects a non-admin account',()=>{const service=createAdminService({users:async()=>[],requests:async()=>[],posts:async()=>[],userCount:async()=>0,requestCount:async()=>0,postCount:async()=>0},{byPhone:async()=>null});const previous=process.env.ADMIN_USER_IDS;process.env.ADMIN_USER_IDS='999';try{assert.throws(()=>service.authorize(user),ForbiddenError);}finally{if(previous===undefined)delete process.env.ADMIN_USER_IDS;else process.env.ADMIN_USER_IDS=previous;}});

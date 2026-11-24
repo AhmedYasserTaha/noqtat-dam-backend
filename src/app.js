@@ -34,7 +34,8 @@ function createApp(pool, options = {}) {
     ...createPostRepository(q),
     notReported: (viewerParam) => ' AND p.id NOT IN (SELECT post_id FROM reports WHERE reporter_id = ' + viewerParam + ')',
   };
-  require('./modules/admin/routes').mountAdmin(app, pool, options);
+  const adminService = require('./modules/admin/admin.service').createAdminService(require('./modules/admin/admin.repository').createAdminRepository(users,requestService,postsService),users);
+  require('./modules/admin/admin.routes').mountAdmin(app,authRequired(pool),rateLimit({windowMs:15*60*1000,max:options.authRateMax??10}),adminService);
   for (const moduleName of ['auth', 'locations', 'reports', 'home']) {
     require('./modules/' + moduleName + '/routes')(app, context);
   }

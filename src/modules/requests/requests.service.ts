@@ -10,7 +10,7 @@ import type { RequestsRepository } from './requests.repository';
 import type { RequestBody, RequestUpdate, RequestQuery } from './requests.schema';
 import { validateLocation } from './requests.schema';
 import type { RequestRow, RequestWrite } from './requests.types';
-export interface RequestDependencies { repository:RequestsRepository; users:Pick<UsersService,"byIds" | "notificationRecipients">; transaction:Transaction; events:Events; hiddenIds(userId:number):Promise<number[]>; removeReports(id:number,query:Query):Promise<void>; removeNotifications(id:number,query:Query):Promise<void>; }
+export interface RequestDependencies { repository:RequestsRepository; users:Pick<UsersService,"byIds" | "notificationRecipients" | "matchingIds">; transaction:Transaction; events:Events; hiddenIds(userId:number):Promise<number[]>; removeReports(id:number,query:Query):Promise<void>; removeNotifications(id:number,query:Query):Promise<void>; }
 export function createRequestsService(deps:RequestDependencies){
  const {repository:r,users,transaction,events}=deps;
  async function requireRequest(id:string|number,query?:Query){const row=await r.find(id,query);if(!row)throw new NotFoundError('request not found');return row;}
@@ -40,6 +40,8 @@ export function createRequestsService(deps:RequestDependencies){
  }
  return {
   decorate,find: r.find,
+  count:r.count,
+  async adminList(search:string,before:string|undefined,status='all'){const authors=await users.matchingIds(search);const rows=await r.adminList(search,before,status,authors);const accounts=await users.byIds([...new Set(rows.map(row=>row.author_id))]);return rows.map(row=>({...row,author_name:accounts.find(account=>account.id===row.author_id)?.name||''}));},
   async cleanupUser(userId:number,query:Query){await r.removeDonor(userId,query);for(const row of await r.owned(userId,query)){await deps.removeNotifications(row.id,query);await deps.removeReports(row.id,query);await r.remove(row.id,query);}},
   async donations(userId:number){const rows=await r.donations(userId);return rows.map(row=>({requestId:row.id,selfReported:true,donatedAt:iso(row.donated_at),bloodType:row.blood_type,hospitalName:row.hospital_name,...requireLocation(row.governorate_id,row.district_id)}));},
   async create(body:RequestBody,user:UserRow){const out=write(body);const id=await transaction(query=>r.create(user.id,out,query));const row=await requireRequest(id);events.emit('request.created',event(row,user));return get(id,user);},

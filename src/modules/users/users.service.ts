@@ -10,7 +10,7 @@ export interface UserLifecycle{transaction:Transaction;invalidateResets(id:numbe
 export function createUsersService(repository:ReturnType<typeof createUsersRepository>,lifecycle?:UserLifecycle) {
  return {
   tokens:repository.tokens,clearToken:repository.clearToken,byIds:repository.byIds,notificationRecipients:repository.recipients,find:repository.find,byPhone:repository.byPhone,password:repository.password,
-  me:publicUser,
+  me:publicUser,count:repository.count,matchingIds:repository.matchingIds,adminList:repository.adminList,
   async update(body:ProfileInput,user:UserRow){const data:Partial<UserRow>={};
    if(body.name!==undefined)data.name=body.name;if(body.phone!==undefined)data.phone=body.phone;if(body.bloodType!==undefined)data.blood_type=body.bloodType;
    if(body.governorateId!==undefined||body.districtId!==undefined){const g=body.governorateId!==undefined?body.governorateId:user.governorate_id;const d=body.districtId!==undefined?body.districtId:body.governorateId!==undefined?null:user.district_id;const error=locations.validate(g,d);if(error)throw new ValidationError(error);data.governorate_id=g;data.district_id=d;}
