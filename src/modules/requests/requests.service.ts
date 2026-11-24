@@ -1,3 +1,4 @@
+import { parsePage, toPaged, wantsPage, type PageInput } from '../../shared/pagination';
 import type { Query, Transaction } from '../../db/types';
 import type { Events, RequestEvent } from '../../events';
 import {
@@ -224,9 +225,10 @@ export function createRequestsService(deps: RequestDependencies) {
         await r.remove(row.id, query);
       }
     },
-    async donations(userId: number) {
-      const rows = await r.donations(userId);
-      return rows.map((row) => ({
+    async donations(userId: number, input: PageInput = {}) {
+      const page = wantsPage(input) ? parsePage(input) : undefined;
+      const rows = await r.donations(userId, page);
+      const view = (page ? toPaged(rows, page).items : rows).map((row) => ({
         requestId: row.id,
         selfReported: true,
         donatedAt: iso(row.donated_at),
@@ -234,6 +236,7 @@ export function createRequestsService(deps: RequestDependencies) {
         hospitalName: row.hospital_name,
         ...requireLocation(row.governorate_id, row.district_id)
       }));
+      return page ? { ...toPaged(rows, page), items: view } : view;
     },
     async create(body: RequestBody, user: UserRow) {
       const out = write(body, undefined, await pickHospital(body));
@@ -269,8 +272,12 @@ export function createRequestsService(deps: RequestDependencies) {
         nextBefore: rows.length === limit && last ? last.id : null
       };
     },
-    async mine(tab: string, user: UserRow) {
-      return { items: await decorate(await r.mine(user.id, tab), user.id) };
+    async mine(tab: string, user: UserRow, input: PageInput = {}) {
+      if (!wantsPage(input))
+        return { items: await decorate(await r.mine(user.id, tab), user.id) };
+      const page = parsePage(input);
+      const paged = toPaged(await r.mine(user.id, tab, page), page);
+      return { ...paged, items: await decorate(paged.items, user.id) };
     },
     get,
     async update(id: string, body: RequestUpdate, user: UserRow) {
@@ -307,12 +314,17 @@ export function createRequestsService(deps: RequestDependencies) {
       });
       return { ok: true };
     },
-    async pledges(id: string, user: UserRow) {
+    async pledges(id: string, user: UserRow, input: PageInput = {}) {
       const row = await requireRequest(id);
       author(row, user);
-      const pledges = await r.pledges(row.id);
+      const page = wantsPage(input) ? parsePage(input) : undefined;
+      const fetched = page
+        ? await r.pledgesPage(row.id, page)
+        : await r.pledges(row.id);
+      const paged = page ? toPaged(fetched, page) : null;
+      const pledges = paged ? paged.items : fetched;
       const donors = await users.byIds(pledges.map((p) => p.donor_id));
-      return pledges.map((p) => {
+      const view = pledges.map((p) => {
         const donor = donors.find((d) => d.id === p.donor_id)!;
         return {
           donorId: p.donor_id,
@@ -324,6 +336,7 @@ export function createRequestsService(deps: RequestDependencies) {
           updatedAt: iso(p.updated_at)
         };
       });
+      return paged ? { ...paged, items: view } : view;
     },
     async pledge(id: string, user: UserRow) {
       const row = await requireRequest(id);
