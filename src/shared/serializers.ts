@@ -1,6 +1,7 @@
 import locations = require('../modules/locations/service');
 import { iso } from './validation';
 import type { UserRow } from '../modules/users/users.types';
+import type { HospitalRow } from '../modules/hospitals/hospitals.types';
 import type { RequestRow } from '../modules/requests/requests.types';
 export interface PostRow {
   id: number;
@@ -13,6 +14,7 @@ interface RequestContext {
   viewerId: number;
   counts: Record<number, Record<string, number>>;
   myPledge?: string;
+  hospital?: HospitalRow | null;
 }
 interface PostContext {
   viewerId?: number;
@@ -48,7 +50,7 @@ function effectiveStatus(
 }
 
 function requestOut(p: RequestRow, ctx: RequestContext) {
-  const { viewerId, counts, myPledge } = ctx;
+  const { viewerId, counts, myPledge, hospital } = ctx;
   const isAuthor = p.author_id === viewerId;
   const contactVisible =
     isAuthor || (myPledge && ['on_the_way', 'donated'].includes(myPledge));
@@ -63,6 +65,15 @@ function requestOut(p: RequestRow, ctx: RequestContext) {
     bagsCollected: p.bags_collected,
     onTheWayCount: c.on_the_way || 0,
     hospitalName: p.hospital_name,
+    hospitalId: p.hospital_id ?? null,
+    // إحداثيات المستشفى من الدليل، أو null لو الطلب قديم/مكتوب بالاسم بس
+    hospitalLocation: hospital
+      ? {
+          latitude: hospital.latitude,
+          longitude: hospital.longitude,
+          isVerified: hospital.verified_at !== null
+        }
+      : null,
     governorateId: p.governorate_id,
     districtId: p.district_id,
     ...locations.describe(p.governorate_id, p.district_id),

@@ -134,3 +134,17 @@ Cross-module calls use the owning SERVICE only. Do not import another module rep
 Request side effects use src/events: a typed EventEmitter with an explicit event map. Notifications registers listeners. Emit after a successful transaction and catch/log listener failures. app.locals.settle() drains listener tasks in tests. The event bus is in-memory, so pending tasks may be lost on process termination; it is not a durable queue.
 
 HTTP authentication/limits and status-code mapping intentionally remain at the HTTP boundary. No explicit any or TypeScript suppression directives are used in src/ or tests/. External Express/pg type definitions retain their own library defaults. Unit tests mock repository behavior; integration tests retain the original 21 workflows.
+
+
+## دليل المستشفيات
+
+الجدول `hospitals` فاضي بعد الترحيل `002_hospitals.sql`، ومفيش بيانات متضمنة في الكود. لتعبئته جهّز ملف JSON متراجع وشغّل:
+
+```sh
+npm run build
+npm run import:hospitals -- reviewed-hospitals.json
+```
+
+كل عنصر: `{ nameAr, nameEn?, governorateId, districtId?, latitude, longitude, source, sourceRef?, verifiedAt? }`. حط `verifiedAt` بس لما حد يراجع المكان فعلًا، ومن غيره المستشفى بتظهر `isVerified: false`. `sourceRef` (مثلًا معرّف OSM) بيخلي إعادة الاستيراد تحدّث نفس السطر. الإحداثيات لازم تكون جوه مصر والمحافظة/المركز من `egypt-locations.json`.
+
+**الترخيص:** لو المصدر OpenStreetMap (مثلًا تصدير HDX/HOT)، البيانات تحت ODbL: لازم تنسب "© OpenStreetMap contributors" وتراجع التزامات المشاركة بالمثل (share-alike) على قاعدة البيانات المشتقة قبل نشر القائمة. التعديل اليدوي لا يلغي الترخيص. متنسخش بيانات جوجل (أسماء/عناوين/إحداثيات) في الجدول. تأكد من ترخيص الملف على صفحته قبل الاستيراد، وسجّل `source` و`sourceRef` لكل سطر.

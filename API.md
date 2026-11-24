@@ -46,7 +46,8 @@ request:
 ```
 `contactPhone` بيظهر بس لصاحب الطلب وللمتبرع اللي ضغط "هتبرع" (وإلا `null`).
 
-- `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request
+- `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName?, hospitalId?, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request. لازم `hospitalName` أو `hospitalId` (من `GET /hospitals`). مع `hospitalId` الاسم بيتاخد من الدليل والمستشفى لازم تكون في نفس `governorateId`. الطلب بيرجّع كمان `hospitalId` و`hospitalLocation: { latitude, longitude, isVerified } | null` (`null` للطلبات القديمة أو اللي اسم المستشفى فيها مكتوب بإيد صاحب الطلب). لو اتعدّل `hospitalName` بدون `hospitalId` الربط بالدليل بيتشال.
+- `GET /hospitals?governorateId=&districtId=` (محتاج تسجيل دخول، `governorateId` إجباري) -> `[ { id, name, governorateId, districtId, latitude, longitude, isVerified } ]` للمستشفيات النشطة. `isVerified: true` بس لو حد راجع المكان (`verified_at` متسجل). الدليل فاضي لحد ما تستورد ملف متراجع.
 - `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&cursor=` -> `{ items, nextCursor, nextBefore }`. المفتوحة بس، العاجل الأول وبعدين الأحدث، من غير اللي بلّغت عنه. للصفحة اللي بعدها ابعت `cursor=<nextCursor>` (شكله `0-123` أو `1-45`)، و`null` يعني خلصت. `before` (آخر id) قديم وممكن يفوّت طلبات بسبب ترتيب "العاجل الأول"، استخدم `cursor`.
 - `GET /requests/mine?tab=all|active|completed|cancelled` -> `{ items }`. `all` يرجّع كل حالات طلبات المستخدم فقط، بما فيها المنتهية، بحد أقصى 100 طلب والأحدث أولًا. الافتراضي `active`.
 - `GET /requests/:id`

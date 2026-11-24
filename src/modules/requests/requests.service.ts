@@ -9,6 +9,8 @@ import {
 import { requestOut, effectiveStatus } from '../../shared/serializers';
 import { iso } from '../../shared/validation';
 import { describe as requireLocation } from '../locations/service';
+import type { HospitalsService } from '../hospitals/hospitals.service';
+import type { HospitalRow } from '../hospitals/hospitals.types';
 import type { UserRow } from '../users/users.types';
 import type { UsersService } from '../users/users.service';
 import type { RequestsRepository } from './requests.repository';
@@ -22,6 +24,7 @@ import type { RequestRow, RequestWrite } from './requests.types';
 export interface RequestDependencies {
   repository: RequestsRepository;
   users: Pick<UsersService, 'byIds' | 'notificationRecipients' | 'matchingIds'>;
+  hospitals: Pick<HospitalsService, 'byIds' | 'find'>;
   transaction: Transaction;
   events: Events;
   hiddenIds(userId: number): Promise<number[]>;
@@ -54,10 +57,16 @@ export function createRequestsService(deps: RequestDependencies) {
     recipients
   });
   async function decorate(rows: RequestRow[], viewerId: number) {
-    const [authors, allPledges] = await Promise.all([
+    const [authors, allPledges, linked] = await Promise.all([
       users.byIds([...new Set(rows.map((row) => row.author_id))]),
-      r.pledgesFor(rows.map((row) => row.id))
+      r.pledgesFor(rows.map((row) => row.id)),
+      deps.hospitals.byIds([
+        ...new Set(
+          rows.flatMap((row) => (row.hospital_id ? [row.hospital_id] : []))
+        )
+      ])
     ]);
+    const directory = new Map(linked.map((h) => [h.id, h]));
     const names = new Map(authors.map((user) => [user.id, user.name]));
     return Promise.all(
       rows.map(async (row) => {
@@ -74,7 +83,8 @@ export function createRequestsService(deps: RequestDependencies) {
           {
             viewerId,
             counts,
-            myPledge: pledges.find((p) => p.donor_id === viewerId)?.status
+            myPledge: pledges.find((p) => p.donor_id === viewerId)?.status,
+            hospital: row.hospital_id ? directory.get(row.hospital_id) : null
           }
         );
       })
@@ -83,7 +93,20 @@ export function createRequestsService(deps: RequestDependencies) {
   async function get(id: string | number, user: UserRow) {
     return (await decorate([await requireRequest(id)], user.id))[0]!;
   }
-  function write(body: RequestUpdate, current?: RequestRow): RequestWrite {
+  async function pickHospital(body: RequestUpdate, current?: RequestRow) {
+    const id =
+      body.hospitalId !== undefined ? body.hospitalId : current?.hospital_id;
+    if (id === null || id === undefined) return null;
+    const hospital = await deps.hospitals.find(id);
+    if (body.hospitalId && (!hospital || !hospital.is_active))
+      throw new ValidationError('unknown hospitalId');
+    return hospital;
+  }
+  function write(
+    body: RequestUpdate,
+    current?: RequestRow,
+    hospital: HospitalRow | null = null
+  ): RequestWrite {
     const out: RequestWrite = {};
     if (body.bloodType !== undefined) out.blood_type = body.bloodType;
     if (body.bagsNeeded !== undefined) {
@@ -101,7 +124,18 @@ export function createRequestsService(deps: RequestDependencies) {
         );
       out.bags_collected = body.bagsCollected;
     }
-    if (body.hospitalName !== undefined) out.hospital_name = body.hospitalName;
+    if (body.hospitalId !== undefined) out.hospital_id = body.hospitalId;
+    if (body.hospitalName !== undefined) {
+      out.hospital_name = body.hospitalName;
+      // اسم مكتوب بإيد اليوزر بدل مستشفى من الدليل: الربط القديم يتشال
+      if (body.hospitalId === undefined && current?.hospital_id)
+        out.hospital_id = null;
+    }
+    if (body.hospitalId && hospital) out.hospital_name = hospital.name_ar;
+    if (!current && !out.hospital_name)
+      throw new ValidationError('hospitalName or hospitalId is required');
+    if (body.hospitalId === null && body.hospitalName === undefined && current)
+      out.hospital_name = current.hospital_name;
     if (
       !current ||
       body.governorateId !== undefined ||
@@ -118,6 +152,15 @@ export function createRequestsService(deps: RequestDependencies) {
       out.governorate_id = g;
       out.district_id = d;
     }
+    const finalHospitalId =
+      out.hospital_id !== undefined ? out.hospital_id : current?.hospital_id;
+    const finalGovernorate = out.governorate_id ?? current?.governorate_id;
+    if (
+      finalHospitalId &&
+      hospital &&
+      hospital.governorate_id !== finalGovernorate
+    )
+      throw new ValidationError('hospital is not in this governorate');
     if (body.urgency !== undefined) out.urgency = body.urgency;
     if (body.deadline !== undefined)
       out.deadline = body.deadline === null ? null : new Date(body.deadline);
@@ -188,7 +231,7 @@ export function createRequestsService(deps: RequestDependencies) {
       }));
     },
     async create(body: RequestBody, user: UserRow) {
-      const out = write(body);
+      const out = write(body, undefined, await pickHospital(body));
       const id = await transaction((query) => r.create(user.id, out, query));
       const row = await requireRequest(id);
       events.emit('request.created', event(row, user));
@@ -229,7 +272,7 @@ export function createRequestsService(deps: RequestDependencies) {
       const row = await requireRequest(id);
       author(row, user);
       if (row.status !== 'open') throw new ConflictError('request is closed');
-      const out = write(body, row);
+      const out = write(body, row, await pickHospital(body, row));
       if (!Object.keys(out).length)
         throw new ValidationError('nothing to update');
       const active = await transaction(async (query) => {

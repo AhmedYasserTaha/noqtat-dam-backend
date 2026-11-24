@@ -21,6 +21,9 @@ import {
   createPostsService,
   type PostsService
 } from './modules/posts/posts.service';
+import { createHospitalsRepository } from './modules/hospitals/hospitals.repository';
+import { createHospitalsService } from './modules/hospitals/hospitals.service';
+import { mountHospitals } from './modules/hospitals/hospitals.routes';
 import { createReportsRepository } from './modules/reports/reports.repository';
 import { createReportsService } from './modules/reports/reports.service';
 import { createNotificationsRepository } from './modules/notifications/notifications.repository';
@@ -78,9 +81,11 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     users,
     options.push !== undefined ? options.push : createPush()
   );
+  const hospitals = createHospitalsService(createHospitalsRepository(q));
   requests = createRequestsService({
     repository: createRequestsRepository(q),
     users,
+    hospitals,
     events,
     transaction,
     hiddenIds: reports.hiddenIds,
@@ -102,6 +107,7 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   });
   mountAuth(app, limit, authentication);
   mountLocations(app);
+  mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users);
   mountRequests(app, auth, requests);
   mountPosts(app, auth, posts);

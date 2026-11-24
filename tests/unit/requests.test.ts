@@ -31,6 +31,7 @@ const row: RequestRow = {
   bags_needed: 2,
   bags_collected: 0,
   hospital_name: 'hospital',
+  hospital_id: null,
   governorate_id: 'EG13',
   district_id: 'EG1301',
   urgency: 'critical',
@@ -55,6 +56,7 @@ function setup(found: RequestRow | null) {
       notificationRecipients: async () => [],
       matchingIds: async () => []
     },
+    hospitals: { byIds: async () => [], find: async () => null },
     events: createEvents(),
     transaction: unexpected,
     hiddenIds: async () => [],

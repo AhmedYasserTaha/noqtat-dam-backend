@@ -7,6 +7,7 @@ export interface RequestRow {
   bags_needed: number;
   bags_collected: number;
   hospital_name: string;
+  hospital_id: number | null;
   governorate_id: string;
   district_id: string;
   urgency: string;

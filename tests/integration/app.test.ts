@@ -13,6 +13,7 @@ import type { PushSender, PushMessage } from '../../src/services/push';
 import type { AppOptions } from '../../src/app';
 import { createApp } from '../../src/app';
 import { migrate } from '../../src/db/migrate';
+import { importHospitals } from '../../src/db/import-hospitals';
 import { sendSms } from '../../src/services/sms';
 import { normalizePhone, rateLimit } from '../../src/modules/auth/security';
 
@@ -929,7 +930,8 @@ test('migrations are additive and safe to run again on a database that already h
   const first = await migrate(pool, () => {});
   assert.deepEqual(first, [
     '001_reactions_reports_notifications.sql',
-    '001_token_version.sql'
+    '001_token_version.sql',
+    '002_hospitals.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -1500,4 +1502,140 @@ test('post editing: owner only, validated text, reactions preserved', async (t) 
   const district = await firstDistrict(api, 'EG13');
   const request = await (await api.post('/requests', requestBody(district), owner.token)).json();
   assert.equal((await api.patch('/posts/' + request.id, { text: 'edit' }, owner.token)).status, 404);
+});
+
+test('hospital directory: listing, linking to requests, old requests stay valid', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const { token } = await makeUser(api, '010 1234 5678');
+  const district = await firstDistrict(api, 'EG13');
+  // الدليل فاضي لحد ما حد يستورد ملف متراجع
+  const empty = await api.get('/hospitals?governorateId=EG13', undefined, token);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), []);
+  assert.equal((await api.get('/hospitals?governorateId=EG13')).status, 401);
+  assert.equal(
+    (await api.get('/hospitals?governorateId=NOPE', undefined, token)).status,
+    400
+  );
+  assert.equal((await api.get('/hospitals', undefined, token)).status, 400);
+
+  await assert.rejects(
+    importHospitals(
+      api.pool,
+      [
+        {
+          nameAr: 'خارج مصر',
+          governorateId: 'EG13',
+          latitude: 10,
+          longitude: 10,
+          source: 'test'
+        }
+      ],
+      () => {}
+    ),
+    /outside Egypt/
+  );
+  await importHospitals(
+    api.pool,
+    [
+      {
+        nameAr: 'مستشفى تجريبي',
+        governorateId: 'EG13',
+        districtId: district,
+        latitude: 31.04,
+        longitude: 31.38,
+        source: 'test',
+        sourceRef: 'n1'
+      },
+      {
+        nameAr: 'مستشفى القاهرة',
+        governorateId: 'EG01',
+        latitude: 30.04,
+        longitude: 31.23,
+        source: 'test',
+        sourceRef: 'n2',
+        verifiedAt: '2026-11-24T00:00:00Z'
+      }
+    ],
+    () => {}
+  );
+  const list = await (
+    await api.get('/hospitals?governorateId=EG13', undefined, token)
+  ).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'مستشفى تجريبي');
+  assert.equal(list[0].isVerified, false);
+  const cairo = await (
+    await api.get('/hospitals?governorateId=EG01', undefined, token)
+  ).json();
+  assert.equal(cairo[0].isVerified, true);
+
+  // طلب قديم بالاسم بس
+  const old = await api.post('/requests', requestBody(district), token);
+  assert.equal(old.status, 201);
+  const oldBody = await old.json();
+  assert.equal(oldBody.hospitalId, null);
+  assert.equal(oldBody.hospitalLocation, null);
+  assert.equal(oldBody.hospitalName, 'مستشفى الجامعة');
+
+  // طلب مربوط بالدليل (الاسم يتاخد من الدليل)
+  const linked = await api.post(
+    '/requests',
+    requestBody(district, { hospitalName: undefined, hospitalId: list[0].id }),
+    token
+  );
+  assert.equal(linked.status, 201);
+  const linkedBody = await linked.json();
+  assert.equal(linkedBody.hospitalId, list[0].id);
+  assert.equal(linkedBody.hospitalName, 'مستشفى تجريبي');
+  assert.equal(linkedBody.hospitalLocation.latitude, 31.04);
+  assert.equal(linkedBody.hospitalLocation.isVerified, false);
+
+  // لازم اسم أو مستشفى
+  assert.equal(
+    (
+      await api.post(
+        '/requests',
+        requestBody(district, { hospitalName: undefined }),
+        token
+      )
+    ).status,
+    400
+  );
+  // مستشفى مش موجودة، أو في محافظة تانية
+  assert.equal(
+    (await api.post('/requests', requestBody(district, { hospitalId: 9999 }), token))
+      .status,
+    400
+  );
+  assert.equal(
+    (
+      await api.post(
+        '/requests',
+        requestBody(district, { hospitalId: cairo[0].id }),
+        token
+      )
+    ).status,
+    400
+  );
+  // تعديل: كتابة اسم تاني تفك الربط
+  const edited = await api.patch(
+    '/requests/' + linkedBody.id,
+    { hospitalName: 'مستشفى تانية' },
+    token
+  );
+  assert.equal(edited.status, 200);
+  const editedBody = await edited.json();
+  assert.equal(editedBody.hospitalId, null);
+  assert.equal(editedBody.hospitalLocation, null);
+  assert.equal(editedBody.hospitalName, 'مستشفى تانية');
+  // ربط الطلب القديم بمستشفى من الدليل
+  const relinked = await api.patch(
+    '/requests/' + oldBody.id,
+    { hospitalId: list[0].id },
+    token
+  );
+  assert.equal(relinked.status, 200);
+  assert.equal((await relinked.json()).hospitalLocation.longitude, 31.38);
 });

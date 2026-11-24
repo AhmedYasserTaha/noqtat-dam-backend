@@ -18,7 +18,13 @@ export const requestBodySchema = z.object({
     .int('bagsNeeded must be 1-20')
     .min(1, 'bagsNeeded must be 1-20')
     .max(20, 'bagsNeeded must be 1-20'),
-  hospitalName: nonempty('hospitalName is required'),
+  hospitalName: nonempty('hospitalName is required').optional(),
+  hospitalId: z
+    .number({ error: 'invalid hospitalId' })
+    .int('invalid hospitalId')
+    .positive('invalid hospitalId')
+    .nullable()
+    .optional(),
   governorateId: nonempty('governorateId is required'),
   districtId: nonempty('districtId is required'),
   urgency: z
