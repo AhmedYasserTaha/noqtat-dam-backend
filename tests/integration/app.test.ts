@@ -971,7 +971,8 @@ test('migrations are additive and safe to run again on a database that already h
     '001_reactions_reports_notifications.sql',
     '001_token_version.sql',
     '002_hospitals.sql',
-    '003_followups.sql'
+    '003_followups.sql',
+    '004_notification_params.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
