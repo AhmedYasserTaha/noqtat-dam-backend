@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>نقطة دم | الإدارة</title><link rel="stylesheet" href="/admin/style.css"></head>
+<body>
+<section id="login" class="login-shell">
+ <div class="intro"><span class="brand">♥ نقطة دم</span><h1>رؤية أوضح.<br>مساعدة أسرع.</h1><p>مساحة إدارة المجتمع ومتابعة طلبات الدم، في مكان واحد.</p><span class="intro-foot">لوحة إدارة نقطة دم</span></div>
+ <form id="login-form" class="login-card"><span class="eyebrow">مرحبًا بعودتك</span><h2>تسجيل دخول الإدارة</h2><p>استخدم حسابك المصرّح له بإدارة التطبيق.</p><label for="phone">رقم الموبايل</label><input id="phone" type="tel" autocomplete="username" required placeholder="01xxxxxxxxx" dir="ltr"><label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required><p id="login-error" class="error" role="alert"></p><button class="primary" id="login-button">دخول لوحة الإدارة</button></form>
+</section>
+<div id="dashboard" hidden>
+ <aside><a class="brand" href="/admin/">♥ نقطة دم</a><p class="aside-label">إدارة التطبيق</p><nav aria-label="القائمة الرئيسية"><button data-view="overview" class="active">نظرة عامة</button><button data-view="users">المستخدمون</button><button data-view="requests">طلبات الدم</button><button data-view="posts">منشورات المجتمع</button></nav><div class="aside-bottom"><span id="admin-name"></span><button id="logout">تسجيل الخروج</button></div></aside>
+ <main><header><div><span class="eyebrow">لوحة الإدارة</span><h1 id="page-title">نظرة عامة</h1></div><button id="refresh" class="secondary">تحديث البيانات</button></header>
+ <p id="notice" role="status"></p>
+ <div id="request-filter" hidden><label for="request-status">حالة الطلب </label><select id="request-status"><option value="all">كل الطلبات</option><option value="open">المفتوحة</option><option value="fulfilled">المكتملة</option><option value="cancelled">الملغية</option><option value="expired">المنتهية</option></select></div>
+ <section id="overview"><div class="welcome"><div><h2>نبض المجتمع، في لمحة</h2><p>تابع الحسابات وطلبات الدم ونشاط المجتمع من هنا.</p></div><span class="heart" aria-hidden="true">♥</span></div><div id="stats" class="stats"></div><div class="guide"><h2>ابدأ من هنا</h2><p>اختار قسم من القائمة لعرض البيانات والبحث فيها. اضغط «تفاصيل» لقراءة بيانات السجل كاملة.</p><p class="muted">الأرقام بتعرض بيانات التطبيق الحالية. آخر تحديث: <span id="updated">—</span></p></div></section>
+ <section id="listing" hidden><div class="list-toolbar"><form id="search-form"><label for="search" class="sr-only">بحث</label><input id="search" placeholder="بحث بالاسم أو رقم الموبايل"><button class="primary">بحث</button></form><span class="muted">الأحدث أولًا</span></div><div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div><div class="pager"><button id="previous" class="secondary">السابق</button><span id="page-number"></span><button id="next" class="secondary">التالي</button></div></section>
+ </main>
+</div>
+<dialog id="details"><div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div><dl id="details-content"></dl></dialog>
+<script src="/admin/app.js"></script>
+</body></html>

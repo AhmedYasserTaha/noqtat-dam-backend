@@ -13,7 +13,8 @@ async function start() {
   const db = newDb();
   db.public.none(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
   const { Pool } = db.adapters.createPg();
-  const app = createApp(new Pool(), { authRateMax: 1000 });
+  const pool = new Pool();
+  const app = createApp(pool, { authRateMax: 1000 });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -23,7 +24,7 @@ async function start() {
       headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  return { server, get: call('GET'), post: call('POST'), patch: call('PATCH'), del: call('DELETE') };
+  return { server, pool, get: call('GET'), post: call('POST'), patch: call('PATCH'), del: call('DELETE') };
 }
 
 const MANSOURA = { governorateId: 'EG13', districtId: null };
@@ -326,4 +327,54 @@ test('rate limit cannot be bypassed by changing phone formatting or number', () 
   }
   assert.equal(accepted, 2);
   assert.equal(status, 429);
+});
+
+
+test('admin access, search, stats and private user fields', async (t) => {
+  const previous = process.env.ADMIN_USER_IDS;
+  const api = await start();
+  t.after(() => { api.server.close(); if (previous === undefined) delete process.env.ADMIN_USER_IDS; else process.env.ADMIN_USER_IDS = previous; });
+  const owner = await makeUser(api, '01012345678');
+  const member = await makeUser(api, '01112345678');
+  process.env.ADMIN_USER_IDS = String(owner.user.id);
+  assert.equal((await api.get('/admin/api/users')).status, 401);
+  assert.equal((await api.get('/admin/api/users', undefined, member.token)).status, 403);
+  assert.equal((await api.post('/admin/api/login', { phone: member.user.phone, password: 'secret123' })).status, 401);
+  const login = await api.post('/admin/api/login', { phone: owner.user.phone, password: 'secret123' });
+  assert.equal(login.status, 200);
+  const { token } = await login.json();
+  const users = await (await api.get('/admin/api/users?search=011', undefined, token)).json();
+  assert.equal(users.items.length, 1);
+  assert.equal(users.items[0].phone, member.user.phone);
+  assert.equal(users.items[0].password_hash, undefined);
+  assert.equal(users.items[0].fcm_token, undefined);
+  assert.equal((await api.get('/admin/api/users?before=invalid', undefined, token)).status, 400);
+  const stats = await (await api.get('/admin/api/stats', undefined, token)).json();
+  assert.deepEqual(stats, { users: 2, open: 0, fulfilled: 0, posts: 0 });
+  const d = await firstDistrict(api, 'EG13');
+  await api.post('/requests', requestBody(d), member.token);
+  const requests = await (await api.get('/admin/api/requests', undefined, token)).json();
+  assert.equal(requests.items.length, 1);
+  const active = requests.items[0];
+  const expired = await (await api.post('/requests', requestBody(d), member.token)).json();
+  await api.pool.query('UPDATE posts SET deadline = $1 WHERE id = $2', [new Date(Date.now() - 60000), expired.id]);
+  const completed = await (await api.post('/requests', requestBody(d), member.token)).json();
+  await api.patch('/requests/' + completed.id, { status: 'fulfilled' }, member.token);
+  const cancelled = await (await api.post('/requests', requestBody(d), member.token)).json();
+  await api.patch('/requests/' + cancelled.id, { status: 'cancelled' }, member.token);
+  for (const [status, expected] of [['open', active.id], ['expired', expired.id], ['fulfilled', completed.id], ['cancelled', cancelled.id]]) {
+    const filtered = await (await api.get('/admin/api/requests?status=' + status + '&search=Ahmed', undefined, token)).json();
+    assert.deepEqual(filtered.items.map((row) => row.id), [expected]);
+  }
+  assert.equal((await (await api.get('/admin/api/requests?status=all', undefined, token)).json()).items.length, 4);
+  assert.equal((await api.get('/admin/api/requests?status=invalid', undefined, token)).status, 400);
+  await api.post('/posts', { text: 'community-test' }, member.token);
+  const posts = await (await api.get('/admin/api/posts?search=community', undefined, token)).json();
+  assert.equal(posts.items.length, 1);
+  // Revoking admin access takes effect even for an existing signed token.
+  process.env.ADMIN_USER_IDS = '';
+  assert.equal((await api.get('/admin/api/users', undefined, token)).status, 403);
+  const page = await api.get('/admin/');
+  assert.equal(page.status, 200);
+  assert.ok(page.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
 });

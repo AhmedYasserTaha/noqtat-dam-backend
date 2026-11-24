@@ -69,3 +69,10 @@
 ## Existing database upgrade
 
 Run `psql -d noqtat_dam -f migrations/001_token_version.sql` before starting this version (use your actual database connection). New databases use `schema.sql`. Existing tokens are invalidated by this upgrade. Password changes and resets revoke all sessions; users must log in again. Authentication limits apply per IP and require a shared store for multiple server instances.
+
+
+## Local admin dashboard
+
+Open http://localhost:3000/admin/ and sign in with an existing authorized account. Set ADMIN_USER_IDS in .env to a comma-separated list of existing user IDs and restart the server. Keep this setting private and never accept admin privileges from registration or profile input. Access is checked on every admin API request.
+
+This version provides statistics, searchable paginated users, blood requests and community posts, plus record details. It is read-only; moderation actions and audit history are not implemented yet. Password hashes and FCM tokens are excluded. No additional installation or build is needed.

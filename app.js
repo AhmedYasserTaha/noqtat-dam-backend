@@ -83,6 +83,7 @@ function createApp(pool, options = {}) {
   const auth = authRequired(pool);
   const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 });
   const q = (sql, params) => pool.query(sql, params);
+  require('./admin').mountAdmin(app, pool, options);
 
   async function transaction(work) {
     const client = await pool.connect();
