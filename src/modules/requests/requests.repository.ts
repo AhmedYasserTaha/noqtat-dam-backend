@@ -152,12 +152,12 @@ export function createRequestsRepository(q: Query) {
     async removeDonor(userId: number, query = q) {
       await query('DELETE FROM pledges WHERE donor_id = $1', [userId]);
     },
-    async donations(userId: number, query = q) {
+    async donations(userId: number, page?: { limit: number; offset: number }, query = q) {
       return (
         await query<
           RequestRow & { donated_at: Date }
         >(
-          "SELECT p.*, pl.updated_at AS donated_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated' ORDER BY pl.updated_at DESC LIMIT 100",
+          "SELECT p.*, pl.updated_at AS donated_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated' ORDER BY pl.updated_at DESC, p.id DESC" + (page ? ' LIMIT ' + (page.limit + 1) + ' OFFSET ' + page.offset : ' LIMIT 100'),
           [userId]
         )
       ).rows;
@@ -208,6 +208,17 @@ export function createRequestsRepository(q: Query) {
         )
       ).rows;
     },
+    async pledgesPage(id: number, page: { limit: number; offset: number }, query = q) {
+      return (
+        await query<PledgeRow>(
+          'SELECT * FROM pledges WHERE post_id = $1 ORDER BY created_at, donor_id LIMIT ' +
+            (page.limit + 1) +
+            ' OFFSET ' +
+            page.offset,
+          [id]
+        )
+      ).rows;
+    },
     async pledge(id: number, userId: number, query = q) {
       return (
         (
@@ -254,7 +265,7 @@ export function createRequestsRepository(q: Query) {
         [id]
       );
     },
-    async mine(userId: number, tab: string, query = q) {
+    async mine(userId: number, tab: string, page?: { limit: number; offset: number }, query = q) {
       const params: unknown[] = [userId];
       if (tab === 'active' || tab === 'cancelled') params.push(new Date());
       const cond =
@@ -270,7 +281,8 @@ export function createRequestsRepository(q: Query) {
           select +
             ' AND p.author_id = $1 AND ' +
             cond +
-            ' ORDER BY p.id DESC LIMIT 100',
+            ' ORDER BY p.id DESC' +
+            (page ? ' LIMIT ' + (page.limit + 1) + ' OFFSET ' + page.offset : ' LIMIT 100'),
           params
         )
       ).rows;
