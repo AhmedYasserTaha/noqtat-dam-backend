@@ -7,6 +7,8 @@ import type {
   ReadNotifications
 } from './notifications.schema';
 import { iso } from '../../shared/validation';
+import type { Lang } from '../../i18n/messages';
+import { renderNotification } from './notifications.i18n';
 export function createNotificationsService(
   repository: NotificationsRepository,
   users: Pick<UsersService, 'tokens' | 'clearToken'>,
@@ -25,7 +27,7 @@ export function createNotificationsService(
       });
       for (const token of dead || []) await users.clearToken(token);
     },
-    async list(userId: number, input: NotificationsQuery) {
+    async list(userId: number, input: NotificationsQuery, lang: Lang = 'ar') {
       const limit = Math.min(
         Math.max(parseInt(input.limit || '', 10) || 20, 1),
         50
@@ -36,8 +38,10 @@ export function createNotificationsService(
           id: n.id,
           type: n.type,
           postId: n.post_id,
-          title: n.title,
-          body: n.body,
+          // الصفوف الجديدة بتتعرض بلغة الطلب، والقديمة (من غير params) بنصها المخزّن.
+          ...(n.params
+            ? renderNotification(n.params, lang)
+            : { title: n.title, body: n.body }),
           read: n.read_at !== null,
           createdAt: iso(n.created_at)
         })),
