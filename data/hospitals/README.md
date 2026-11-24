@@ -29,3 +29,7 @@ Excluded after review: generic "المستشفى الدولي" and "مستشفى
 - Coverage is partial. Large hospitals in Mansoura (for example the university hospitals) do not appear, probably because of how
   OSM tags them or because they are missing. Many other Dakahlia hospitals are likely missing too.
 - Names and pins are volunteer-edited and can be wrong or outdated. Confirm each one in Maps before setting `verifiedAt`.
+
+## Licence text
+ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/ . OSM copyright and credit info: https://www.openstreetmap.org/copyright .
+Per the OSMF attribution guideline (https://osmfoundation.org/wiki/Licence/Attribution_Guidelines), a database must carry the OpenStreetMap attribution and the ODbL text or a link to it where users look for it (this README). The app shows "OpenStreetMap" as a link to openstreetmap.org/copyright wherever a row from an OSM source is used; the API marks such rows with `dataCredit: "openstreetmap"` based on the stored `source` text, so keep "OpenStreetMap" in `source` for every OSM-derived row.

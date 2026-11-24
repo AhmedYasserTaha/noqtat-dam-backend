@@ -1,6 +1,7 @@
 import locations = require('../modules/locations/service');
 import { iso } from './validation';
 import type { UserRow } from '../modules/users/users.types';
+import { dataCredit } from '../modules/hospitals/hospitals.credit';
 import type { HospitalRow } from '../modules/hospitals/hospitals.types';
 import type { RequestRow } from '../modules/requests/requests.types';
 export interface PostRow {
@@ -71,7 +72,8 @@ function requestOut(p: RequestRow, ctx: RequestContext) {
       ? {
           latitude: hospital.latitude,
           longitude: hospital.longitude,
-          isVerified: hospital.verified_at !== null
+          isVerified: hospital.verified_at !== null,
+          dataCredit: dataCredit(hospital.source)
         }
       : null,
     governorateId: p.governorate_id,

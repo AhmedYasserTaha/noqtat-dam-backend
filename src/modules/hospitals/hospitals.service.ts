@@ -1,6 +1,7 @@
 import { ValidationError } from '../../errors';
 import { validate } from '../locations/service';
 import type { HospitalsRepository } from './hospitals.repository';
+import { dataCredit } from './hospitals.credit';
 import type { HospitalRow } from './hospitals.types';
 export function hospitalOut(h: HospitalRow) {
   return {
@@ -11,7 +12,8 @@ export function hospitalOut(h: HospitalRow) {
     latitude: h.latitude,
     longitude: h.longitude,
     // true بس لو حد راجع الموقع فعلًا (verified_at متسجل)
-    isVerified: h.verified_at !== null
+    isVerified: h.verified_at !== null,
+    dataCredit: dataCredit(h.source)
   };
 }
 export function createHospitalsService(repository: HospitalsRepository) {

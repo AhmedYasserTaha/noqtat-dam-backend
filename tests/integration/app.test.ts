@@ -1553,7 +1553,7 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
         governorateId: 'EG01',
         latitude: 30.04,
         longitude: 31.23,
-        source: 'test',
+        source: 'OpenStreetMap contributors (ODbL) test',
         sourceRef: 'n2',
         verifiedAt: '2026-11-24T00:00:00Z'
       }
@@ -1566,10 +1566,12 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   assert.equal(list.length, 1);
   assert.equal(list[0].name, 'مستشفى تجريبي');
   assert.equal(list[0].isVerified, false);
+  assert.equal(list[0].dataCredit, null);
   const cairo = await (
     await api.get('/hospitals?governorateId=EG01', undefined, token)
   ).json();
   assert.equal(cairo[0].isVerified, true);
+  assert.equal(cairo[0].dataCredit, 'openstreetmap');
 
   // طلب قديم بالاسم بس
   const old = await api.post('/requests', requestBody(district), token);
@@ -1591,6 +1593,7 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   assert.equal(linkedBody.hospitalName, 'مستشفى تجريبي');
   assert.equal(linkedBody.hospitalLocation.latitude, 31.04);
   assert.equal(linkedBody.hospitalLocation.isVerified, false);
+  assert.equal(linkedBody.hospitalLocation.dataCredit, null);
 
   // لازم اسم أو مستشفى
   assert.equal(
