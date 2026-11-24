@@ -147,11 +147,19 @@ export function createUsersRepository(q: Query) {
         )
       ).rows;
     },
-    async recipients(governorateId: string, authorId: number, query = q) {
+    // نفس الفصيلة بالظبط + نفس المحافظة + متاح للتبرع + الإشعارات شغالة.
+    // نفس المركز الأول. مفيش حكم طبي هنا: اليوزر هو اللي بيحدد إنه متاح.
+    async recipients(
+      governorateId: string,
+      authorId: number,
+      bloodType: string,
+      districtId: string | null,
+      query = q
+    ) {
       return (
         await query<{ id: number }>(
-          'SELECT id FROM users WHERE governorate_id = $1 AND is_available = true AND notifications_enabled = true AND id <> $2 ORDER BY id LIMIT 1000',
-          [governorateId, authorId]
+          'SELECT id FROM users WHERE governorate_id = $1 AND blood_type = $3 AND is_available = true AND notifications_enabled = true AND id <> $2 ORDER BY (CASE WHEN district_id = $4 THEN 0 ELSE 1 END), id LIMIT 1000',
+          [governorateId, authorId, bloodType, districtId]
         )
       ).rows.map((row) => row.id);
     }

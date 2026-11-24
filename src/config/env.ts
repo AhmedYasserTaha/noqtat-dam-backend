@@ -7,6 +7,7 @@ export const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   SKIP_MIGRATIONS: z.string().optional(),
+  FOLLOWUP_INTERVAL_MINUTES: z.coerce.number().min(0).default(30),
   ADMIN_USER_IDS: z.string().default(''),
   SMS_PROVIDER: z.string().optional(),
   TWILIO_ACCOUNT_SID: z.string().optional(),

@@ -41,6 +41,8 @@ import { mountNotifications } from './modules/notifications/notifications.routes
 import { mountAdmin } from './modules/admin/admin.routes';
 import { mountHome } from './modules/home/home.routes';
 import { mountLocations } from './modules/locations/locations.routes';
+import { createFollowupsRepository } from './modules/followups/followups.repository';
+import { createFollowupsService } from './modules/followups/followups.service';
 import { createPush, type PushSender } from './services/push';
 export interface AppOptions {
   authRateMax?: number;
@@ -100,6 +102,12 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     removeReports: reports.removeForPost
   });
   registerNotificationListeners(events, users, notifications.notify);
+  const followups = createFollowupsService(
+    createFollowupsRepository(q),
+    requests,
+    notifications.notify
+  );
+  app.locals.runFollowups = followups.run;
   const auth = authRequired(users);
   const limit = rateLimit({
     windowMs: 15 * 60 * 1000,

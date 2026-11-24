@@ -782,14 +782,30 @@ test('request pagination crosses urgency groups without omissions or duplicates'
 
 test('rate limit cannot be bypassed by changing phone formatting or number', async (t) => {
   const app = express();
-  app.post('/limit', express.json(), rateLimit({ windowMs: 60000, max: 2 }), (_req, res) => { res.sendStatus(204); });
+  app.post(
+    '/limit',
+    express.json(),
+    rateLimit({ windowMs: 60000, max: 2 }),
+    (_req, res) => {
+      res.sendStatus(204);
+    }
+  );
   const server = app.listen(0);
   t.after(() => server.close());
-  await new Promise<void>(resolve => server.once('listening', resolve));
-  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/limit';
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const url =
+    'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/limit';
   const statuses: number[] = [];
   for (const phone of ['01012345678', '+201012345678', '01112345678']) {
-    statuses.push((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone }) })).status);
+    statuses.push(
+      (
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ phone })
+        })
+      ).status
+    );
   }
   assert.deepEqual(statuses, [204, 204, 429]);
 });
@@ -931,7 +947,8 @@ test('migrations are additive and safe to run again on a database that already h
   assert.deepEqual(first, [
     '001_reactions_reports_notifications.sql',
     '001_token_version.sql',
-    '002_hospitals.sql'
+    '002_hospitals.sql',
+    '003_followups.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -1158,21 +1175,31 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
   const author = await makeUser(api, '01012345678', { name: 'صاحب الطلب' });
   const near = await makeUser(api, '01112345678', {
     name: 'قريب',
+    bloodType: 'B-',
+    governorateId: 'EG13',
+    districtId: d
+  });
+  const wrongType = await makeUser(api, '01012345679', {
+    name: 'فصيلة تانية',
+    bloodType: 'A+',
     governorateId: 'EG13',
     districtId: d
   });
   const far = await makeUser(api, '01212345678', {
     name: 'بعيد',
+    bloodType: 'B-',
     governorateId: 'EG01',
     districtId: await firstDistrict(api, 'EG01')
   });
   const off = await makeUser(api, '01512345678', {
     name: 'مش متاح',
+    bloodType: 'B-',
     governorateId: 'EG13',
     districtId: d
   });
   const dead = await makeUser(api, '01099999999', {
     name: 'توكن ميت',
+    bloodType: 'B-',
     governorateId: 'EG13',
     districtId: d
   });
@@ -1198,10 +1225,11 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
   assert.equal(n.items[0].postId, r.id);
   assert.equal(n.unreadCount, 1);
   assert.equal((await inbox(far)).items.length, 0);
+  assert.equal((await inbox(wrongType)).items.length, 0);
   assert.equal((await inbox(off)).items.length, 0);
   assert.equal((await inbox(author)).items.length, 0);
   assert.deepEqual(sent[0]!.tokens.sort(), ['dead-token', 'token-near']);
-  assert.ok(sent[0]!.msg.body.includes('B-'));
+  assert.ok(sent[0]!.msg.title.includes('B-'));
   assert.equal(
     (
       await api.pool.query(
@@ -1299,6 +1327,7 @@ test('notification failures never fail the request', async (t) => {
   const d = await firstDistrict(api, 'EG13');
   const a = await makeUser(api, '01012345678');
   const b = await makeUser(api, '01112345678', {
+    bloodType: 'B-',
     governorateId: 'EG13',
     districtId: d
   });
@@ -1448,7 +1477,6 @@ test('account deletion also clears reactions, reports and notifications', async 
   assert.equal((await api.del('/me', undefined, b.token)).status, 200);
 });
 
-
 test('my requests: all includes every status and only the authenticated author', async (t) => {
   const api = await start();
   t.after(() => api.close());
@@ -1457,38 +1485,95 @@ test('my requests: all includes every status and only the authenticated author',
   const other = await makeUser(api, '01112345678');
   const ids: number[] = [];
   for (const status of ['open', 'fulfilled', 'cancelled', 'expired']) {
-    const response = await api.post('/requests', requestBody(district), owner.token);
+    const response = await api.post(
+      '/requests',
+      requestBody(district),
+      owner.token
+    );
     assert.equal(response.status, 201);
     const row = await response.json();
     ids.push(row.id);
-    if (status === 'expired') await api.pool.query('UPDATE posts SET deadline = $1 WHERE id = $2', [new Date(Date.now() - 60000), row.id]);
-    else if (status !== 'open') assert.equal((await api.patch('/requests/' + row.id, { status }, owner.token)).status, 200);
+    if (status === 'expired')
+      await api.pool.query('UPDATE posts SET deadline = $1 WHERE id = $2', [
+        new Date(Date.now() - 60000),
+        row.id
+      ]);
+    else if (status !== 'open')
+      assert.equal(
+        (await api.patch('/requests/' + row.id, { status }, owner.token))
+          .status,
+        200
+      );
   }
   await api.post('/requests', requestBody(district), other.token);
-  const response = await api.get('/requests/mine?tab=all', undefined, owner.token);
+  const response = await api.get(
+    '/requests/mine?tab=all',
+    undefined,
+    owner.token
+  );
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.deepEqual(data.items.map((row: {id:number}) => row.id), [...ids].reverse());
-  assert.deepEqual(data.items.map((row: {status:string}) => row.status), ['expired', 'cancelled', 'fulfilled', 'open']);
-  const active = await (await api.get('/requests/mine', undefined, owner.token)).json();
-  assert.deepEqual(active.items.map((row: {id:number}) => row.id), [ids[0]]);
-  assert.equal((await api.get('/requests/mine?tab=unknown', undefined, owner.token)).status, 400);
+  assert.deepEqual(
+    data.items.map((row: { id: number }) => row.id),
+    [...ids].reverse()
+  );
+  assert.deepEqual(
+    data.items.map((row: { status: string }) => row.status),
+    ['expired', 'cancelled', 'fulfilled', 'open']
+  );
+  const active = await (
+    await api.get('/requests/mine', undefined, owner.token)
+  ).json();
+  assert.deepEqual(
+    active.items.map((row: { id: number }) => row.id),
+    [ids[0]]
+  );
+  assert.equal(
+    (await api.get('/requests/mine?tab=unknown', undefined, owner.token))
+      .status,
+    400
+  );
 });
-
 
 test('post editing: owner only, validated text, reactions preserved', async (t) => {
   const api = await start();
   t.after(() => api.close());
   const owner = await makeUser(api, '01012345678');
   const other = await makeUser(api, '01112345678');
-  const post = await (await api.post('/posts', { text: 'original' }, owner.token)).json();
-  await api.put('/posts/' + post.id + '/reaction', { reaction: 'like' }, other.token);
-  assert.equal((await api.patch('/posts/' + post.id, { text: 'blocked' }, other.token)).status, 403);
-  assert.equal((await api.patch('/posts/' + post.id, { text: 'blocked' })).status, 401);
-  for (const body of [{}, { text: '' }, { text: '  ' }, { text: 'x'.repeat(1001) }, { text: 12 }]) {
-    assert.equal((await api.patch('/posts/' + post.id, body, owner.token)).status, 400);
+  const post = await (
+    await api.post('/posts', { text: 'original' }, owner.token)
+  ).json();
+  await api.put(
+    '/posts/' + post.id + '/reaction',
+    { reaction: 'like' },
+    other.token
+  );
+  assert.equal(
+    (await api.patch('/posts/' + post.id, { text: 'blocked' }, other.token))
+      .status,
+    403
+  );
+  assert.equal(
+    (await api.patch('/posts/' + post.id, { text: 'blocked' })).status,
+    401
+  );
+  for (const body of [
+    {},
+    { text: '' },
+    { text: '  ' },
+    { text: 'x'.repeat(1001) },
+    { text: 12 }
+  ]) {
+    assert.equal(
+      (await api.patch('/posts/' + post.id, body, owner.token)).status,
+      400
+    );
   }
-  const response = await api.patch('/posts/' + post.id, { text: '  edited  ', authorId: other.user.id }, owner.token);
+  const response = await api.patch(
+    '/posts/' + post.id,
+    { text: '  edited  ', authorId: other.user.id },
+    owner.token
+  );
   assert.equal(response.status, 200);
   const edited = await response.json();
   assert.equal(edited.text, 'edited');
@@ -1496,12 +1581,28 @@ test('post editing: owner only, validated text, reactions preserved', async (t) 
   assert.equal(edited.likes, 1);
   assert.equal(edited.createdAt, post.createdAt);
   assert.deepEqual(Object.keys(edited).sort(), Object.keys(post).sort());
-  assert.equal((await (await api.get('/posts/' + post.id, undefined, other.token)).json()).myReaction, 'like');
-  assert.equal((await api.patch('/posts/invalid', { text: 'edit' }, owner.token)).status, 404);
-  assert.equal((await api.patch('/posts/999999', { text: 'edit' }, owner.token)).status, 404);
+  assert.equal(
+    (await (await api.get('/posts/' + post.id, undefined, other.token)).json())
+      .myReaction,
+    'like'
+  );
+  assert.equal(
+    (await api.patch('/posts/invalid', { text: 'edit' }, owner.token)).status,
+    404
+  );
+  assert.equal(
+    (await api.patch('/posts/999999', { text: 'edit' }, owner.token)).status,
+    404
+  );
   const district = await firstDistrict(api, 'EG13');
-  const request = await (await api.post('/requests', requestBody(district), owner.token)).json();
-  assert.equal((await api.patch('/posts/' + request.id, { text: 'edit' }, owner.token)).status, 404);
+  const request = await (
+    await api.post('/requests', requestBody(district), owner.token)
+  ).json();
+  assert.equal(
+    (await api.patch('/posts/' + request.id, { text: 'edit' }, owner.token))
+      .status,
+    404
+  );
 });
 
 test('hospital directory: listing, linking to requests, old requests stay valid', async (t) => {
@@ -1510,7 +1611,11 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   const { token } = await makeUser(api, '010 1234 5678');
   const district = await firstDistrict(api, 'EG13');
   // الدليل فاضي لحد ما حد يستورد ملف متراجع
-  const empty = await api.get('/hospitals?governorateId=EG13', undefined, token);
+  const empty = await api.get(
+    '/hospitals?governorateId=EG13',
+    undefined,
+    token
+  );
   assert.equal(empty.status, 200);
   assert.deepEqual(await empty.json(), []);
   assert.equal((await api.get('/hospitals?governorateId=EG13')).status, 401);
@@ -1608,8 +1713,13 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   );
   // مستشفى مش موجودة، أو في محافظة تانية
   assert.equal(
-    (await api.post('/requests', requestBody(district, { hospitalId: 9999 }), token))
-      .status,
+    (
+      await api.post(
+        '/requests',
+        requestBody(district, { hospitalId: 9999 }),
+        token
+      )
+    ).status,
     400
   );
   assert.equal(
@@ -1641,4 +1751,236 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   );
   assert.equal(relinked.status, 200);
   assert.equal((await relinked.json()).hospitalLocation.longitude, 31.38);
+});
+
+test('donor alerts: exact blood type, same governorate, same district first, no medical filter', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const districts = (
+    await (await api.get('/locations/governorates/EG13/districts')).json()
+  ).map((x: { id: string }) => x.id);
+  const author = await makeUser(api, '01012345678');
+  const sameDistrict = await makeUser(api, '01112345678', {
+    bloodType: 'B-',
+    governorateId: 'EG13',
+    districtId: districts[0]
+  });
+  const otherDistrict = await makeUser(api, '01212345678', {
+    bloodType: 'B-',
+    governorateId: 'EG13',
+    districtId: districts[1]
+  });
+  const compatible = await makeUser(api, '01512345678', {
+    bloodType: 'O-',
+    governorateId: 'EG13',
+    districtId: districts[0]
+  });
+  // نفس الفصيلة لكن آخر تبرع من يومين: مفيش حكم طبي، اليوزر هو اللي بيحدد إنه متاح
+  const recent = await makeUser(api, '01012345679', {
+    bloodType: 'B-',
+    governorateId: 'EG13',
+    districtId: districts[0]
+  });
+  await api.pool.query(
+    "UPDATE users SET last_donation_at = now() - interval '2 days' WHERE phone = '01012345679'"
+  );
+  await api.post('/requests', requestBody(districts[0]), author.token);
+  await api.app.locals.settle();
+  const inbox = async (u: { token: string }) =>
+    (await api.get('/me/notifications', undefined, u.token)).json();
+  const hit = await inbox(sameDistrict);
+  assert.equal(hit.items.length, 1);
+  assert.ok(hit.items[0].title.includes('B-'));
+  assert.ok(hit.items[0].title.startsWith('عاجل'));
+  assert.equal((await inbox(otherDistrict)).items.length, 1);
+  assert.equal((await inbox(recent)).items.length, 1);
+  assert.equal((await inbox(compatible)).items.length, 0);
+  assert.equal((await inbox(author)).items.length, 0);
+  // الترتيب: نفس المركز الأول
+  const order = (
+    await api.pool.query('SELECT user_id FROM notifications ORDER BY id')
+  ).rows.map((r: { user_id: number }) => r.user_id);
+  assert.equal(
+    order.indexOf(otherDistrict.user.id) > order.indexOf(sameDistrict.user.id),
+    true
+  );
+});
+
+test('confirming a donation: counts once, keeps self-report separate, never closes the request', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const d = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678');
+  const stranger = await makeUser(api, '01112345678');
+  const d1 = await makeUser(api, '01212345678', { bloodType: 'B-' });
+  const d2 = await makeUser(api, '01512345678', { bloodType: 'B-' });
+  const r = await (
+    await api.post('/requests', requestBody(d, { bagsNeeded: 2 }), author.token)
+  ).json();
+  const id = r.id;
+  await api.post('/requests/' + id + '/pledge', {}, d1.token);
+  await api.post('/requests/' + id + '/pledge', {}, d2.token);
+  await api.patch(
+    '/requests/' + id + '/pledge',
+    { status: 'donated' },
+    d1.token
+  );
+
+  let cur = await (
+    await api.get('/requests/' + id, undefined, author.token)
+  ).json();
+  assert.equal(cur.selfReportedDonatedCount, 1);
+  assert.equal(cur.confirmedDonatedCount, 0);
+  // إقرار المتبرع لوحده مبيزودش رقم الأكياس
+  assert.equal(cur.bagsCollected, 0);
+
+  const confirm = (who: { token: string }, donorId: number) =>
+    api.post(
+      '/requests/' + id + '/pledges/' + donorId + '/confirm',
+      {},
+      who.token
+    );
+  // مش صاحب الطلب
+  assert.equal((await confirm(stranger, d1.user.id)).status, 403);
+  assert.equal((await confirm(author, 999999)).status, 409);
+  assert.equal((await confirm(author, d1.user.id)).status, 200);
+  cur = await (
+    await api.get('/requests/' + id, undefined, author.token)
+  ).json();
+  assert.equal(cur.bagsCollected, 1);
+  assert.equal(cur.selfReportedDonatedCount, 0);
+  assert.equal(cur.confirmedDonatedCount, 1);
+  // مرة تانية على نفس المتبرع: مفيش عدّ تاني
+  assert.equal((await confirm(author, d1.user.id)).status, 409);
+  cur = await (
+    await api.get('/requests/' + id, undefined, author.token)
+  ).json();
+  assert.equal(cur.bagsCollected, 1);
+
+  // المتبرع اللي لسه "في الطريق" ممكن صاحب الطلب يأكّده (المتبرع نسي يسجّل)
+  assert.equal((await confirm(author, d2.user.id)).status, 200);
+  cur = await (
+    await api.get('/requests/' + id, undefined, author.token)
+  ).json();
+  assert.equal(cur.bagsCollected, 2);
+  assert.equal(cur.status, 'open');
+  const pledges = await (
+    await api.get('/requests/' + id + '/pledges', undefined, author.token)
+  ).json();
+  assert.deepEqual(
+    pledges.map((p: { confirmed: boolean }) => p.confirmed),
+    [true, true]
+  );
+  await api.app.locals.settle();
+  const inbox = async (u: { token: string }) =>
+    (await api.get('/me/notifications', undefined, u.token)).json();
+  assert.equal((await inbox(d1)).items[0].type, 'pledge_update');
+  assert.ok(
+    (await inbox(author)).items.some(
+      (n: { title: string }) => n.title === 'العدد المطلوب اكتمل'
+    )
+  );
+  // التعديل اليدوي لسه شغال
+  assert.equal(
+    (await api.patch('/requests/' + id, { bagsCollected: 1 }, author.token))
+      .status,
+    200
+  );
+  // وبعد القفل مفيش تأكيد
+  await api.patch('/requests/' + id, { status: 'fulfilled' }, author.token);
+  assert.equal((await confirm(author, d1.user.id)).status, 409);
+  // سجل تبرعات المتبرع بيفرّق بين إقرار ومؤكد
+  const mine = await (
+    await api.get('/me/donations', undefined, d1.token)
+  ).json();
+  assert.equal(mine[0].selfReported, false);
+  assert.equal(mine[0].confirmedByRequester, true);
+});
+
+test('requester follow-up reminders: right trigger, once per day, capped, closed requests skipped', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const run = (at: Date) =>
+    (api.app.locals.runFollowups as (n: Date) => Promise<number>)(at);
+  const d = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678');
+  const donor = await makeUser(api, '01112345678', { bloodType: 'B-' });
+  const hours = (n: number) => new Date(Date.now() + n * 3600 * 1000);
+  const inbox = async () =>
+    (await api.get('/me/notifications', undefined, author.token)).json();
+  const r = await (
+    await api.post('/requests', requestBody(d, { bagsNeeded: 3 }), author.token)
+  ).json();
+  await api.app.locals.settle();
+
+  // لسه جديد: مفيش تذكير
+  assert.equal(await run(hours(1)), 0);
+  // مر يوم من غير تحديث: تذكير واحد
+  assert.equal(await run(hours(25)), 1);
+  const first = (await inbox()).items[0];
+  assert.equal(first.postId, r.id);
+  assert.ok(first.body.includes('3'));
+  // نفس اليوم: مفيش تكرار
+  assert.equal(await run(hours(26)), 0);
+  // بعد يوم تاني: تذكير تاني
+  assert.equal(await run(hours(50)), 1);
+  assert.equal(await run(hours(80)), 1);
+  // الحد الأقصى 3
+  assert.equal(await run(hours(120)), 0);
+  assert.equal(
+    (await api.pool.query('SELECT reminder_count FROM request_followups'))
+      .rows[0]!.reminder_count,
+    3
+  );
+
+  // طلب تاني فيه إقرار تبرع من غير تأكيد
+  const r2 = await (
+    await api.post('/requests', requestBody(d, { bagsNeeded: 2 }), author.token)
+  ).json();
+  await api.post('/requests/' + r2.id + '/pledge', {}, donor.token);
+  await api.patch(
+    '/requests/' + r2.id + '/pledge',
+    { status: 'donated' },
+    donor.token
+  );
+  await api.app.locals.settle();
+  const before = (await inbox()).items.length;
+  assert.equal(await run(hours(1)), 0);
+  const base = Date.now();
+  await api.pool.query(
+    "UPDATE pledges SET updated_at = now() - interval '13 hours' WHERE post_id = $1",
+    [r2.id]
+  );
+  assert.equal(await run(new Date(base)), 1);
+  const items = (await inbox()).items;
+  assert.equal(items.length, before + 1);
+  assert.ok(items[0].title.includes('1'));
+  assert.equal(items[0].type, 'pledge_update');
+
+  // ميعاد عدّى والطلب لسه مفتوح
+  const r3 = await (
+    await api.post(
+      '/requests',
+      requestBody(d, {
+        urgency: 'within_24h',
+        deadline: hours(2).toISOString()
+      }),
+      author.token
+    )
+  ).json();
+  await api.app.locals.settle();
+  const sent = await run(hours(3));
+  assert.equal(sent >= 1, true);
+  assert.ok(
+    (await inbox()).items.some(
+      (n: { postId: number; title: string }) =>
+        n.postId === r3.id && n.title === 'طلبك عدّى ميعاده'
+    )
+  );
+
+  // الطلبات المقفولة مبتتفكّرش
+  await api.patch('/requests/' + r.id, { status: 'cancelled' }, author.token);
+  await api.patch('/requests/' + r2.id, { status: 'fulfilled' }, author.token);
+  await api.patch('/requests/' + r3.id, { status: 'cancelled' }, author.token);
+  assert.equal(await run(hours(500)), 0);
 });

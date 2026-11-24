@@ -65,6 +65,10 @@ function requestOut(p: RequestRow, ctx: RequestContext) {
     bagsNeeded: p.bags_needed,
     bagsCollected: p.bags_collected,
     onTheWayCount: c.on_the_way || 0,
+    // إقرارات المتبرعين (مش متحققة) منفصلة عن اللي صاحب الطلب أكّده.
+    // bagsCollected هو رقم صاحب الطلب، ومش بيتجمع عليهم تلقائي.
+    selfReportedDonatedCount: c.donated || 0,
+    confirmedDonatedCount: c.confirmed || 0,
     hospitalName: p.hospital_name,
     hospitalId: p.hospital_id ?? null,
     // إحداثيات المستشفى من الدليل، أو null لو الطلب قديم/مكتوب بالاسم بس

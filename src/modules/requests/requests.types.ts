@@ -17,6 +17,7 @@ export interface RequestRow {
   status: string;
   is_verified: boolean;
   created_at: Date;
+  updated_at?: Date | null;
 }
 export interface PledgeRow {
   post_id: number;
@@ -24,7 +25,8 @@ export interface PledgeRow {
   status: string;
   created_at: Date;
   updated_at: Date;
+  confirmed_at: Date | null;
 }
 export type RequestWrite = Partial<
-  Omit<RequestRow, 'id' | 'author_name' | 'created_at'>
+  Omit<RequestRow, 'id' | 'author_name' | 'created_at' | 'updated_at'>
 >;

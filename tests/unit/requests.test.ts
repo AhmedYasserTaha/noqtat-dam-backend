@@ -179,7 +179,30 @@ test('admin service rejects a non-admin account', () => {
   }
 });
 
-import {ConflictError} from '../../src/errors';
-test('requests service rejects pledges after the deadline',async()=>{await assert.rejects(setup({...row,deadline:new Date(Date.now()-60000)}).pledge('1',user),ConflictError);});
-test('requests service rejects editing a closed request',async()=>{await assert.rejects(setup({...row,author_id:user.id,status:'fulfilled'}).update('1',{notes:'change'},user),ConflictError);});
-test('requests service rejects collecting more bags than requested',async()=>{await assert.rejects(setup({...row,author_id:user.id}).update('1',{bagsCollected:3},user),ValidationError);});
+import { ConflictError } from '../../src/errors';
+test('requests service rejects pledges after the deadline', async () => {
+  await assert.rejects(
+    setup({ ...row, deadline: new Date(Date.now() - 60000) }).pledge('1', user),
+    ConflictError
+  );
+});
+test('requests service rejects editing a closed request', async () => {
+  await assert.rejects(
+    setup({ ...row, author_id: user.id, status: 'fulfilled' }).update(
+      '1',
+      { notes: 'change' },
+      user
+    ),
+    ConflictError
+  );
+});
+test('requests service rejects collecting more bags than requested', async () => {
+  await assert.rejects(
+    setup({ ...row, author_id: user.id }).update(
+      '1',
+      { bagsCollected: 3 },
+      user
+    ),
+    ValidationError
+  );
+});

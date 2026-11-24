@@ -99,6 +99,17 @@ export function mountRequests(
     }
   );
   app.post(
+    '/requests/:id/pledges/:donorId/confirm',
+    auth,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      const { id, donorId } = req.params as Record<string, string>;
+      res.json(await service.confirmDonation(id!, donorId!, req.user));
+    }
+  );
+  app.post(
     '/requests/:id/pledge',
     auth,
     async (
