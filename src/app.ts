@@ -44,6 +44,8 @@ import { mountLocations } from './modules/locations/locations.routes';
 import { createFollowupsRepository } from './modules/followups/followups.repository';
 import { createFollowupsService } from './modules/followups/followups.service';
 import { mountContent } from './modules/content/content.routes';
+import { createContentService } from './modules/content/content.service';
+import { createContentRepository } from './modules/content/content.repository';
 import { mountMeta } from './modules/meta/meta.routes';
 import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
@@ -118,7 +120,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   });
   mountAuth(app, limit, authentication);
   mountLocations(app);
-  mountContent(app);
+  const content = createContentService(createContentRepository(q));
+  mountContent(app, content);
   mountMeta(app);
   mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users);
@@ -130,7 +133,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     app,
     auth,
     rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 }),
-    createAdminService(createAdminRepository(users, requests, posts), users)
+    createAdminService(createAdminRepository(users, requests, posts), users),
+    content
   );
   mountHome(app, auth, createHomeService(requests, posts, notifications));
   app.use((req, res) => {

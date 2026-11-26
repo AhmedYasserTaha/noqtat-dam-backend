@@ -56,7 +56,7 @@ export function createRequestsService(deps: RequestDependencies) {
     bagsNeeded: row.bags_needed,
     hospitalName: row.hospital_name,
     governorateId: row.governorate_id,
-    districtId: row.district_id,
+    districtId: row.district_id ?? undefined,
     urgency: row.urgency,
     bagsCollected: row.bags_collected,
     recipients
@@ -148,11 +148,9 @@ export function createRequestsService(deps: RequestDependencies) {
       body.districtId !== undefined
     ) {
       const g = body.governorateId ?? current?.governorate_id;
-      const d =
-        body.districtId ??
-        (body.governorateId !== undefined ? null : current?.district_id);
+      const d = body.districtId !== undefined ? body.districtId :
+        (body.governorateId !== undefined ? null : current?.district_id ?? null);
       if (!g) throw new ValidationError('governorateId is required');
-      if (!d) throw new ValidationError('districtId is required');
       const error = validateLocation(g, d);
       if (error) throw new ValidationError(error);
       out.governorate_id = g;

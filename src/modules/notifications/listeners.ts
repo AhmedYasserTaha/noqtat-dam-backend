@@ -15,7 +15,7 @@ export function registerNotificationListeners(
   notify: (ids: number[], message: NotificationMessage) => Promise<void>
 ) {
   events.on('request.created', async (e) => {
-    // بس اللي فصيلته نفس الفصيلة، ومتاح، في نفس المحافظة (نفس المركز الأول)
+    // نفس المركز لو محدد، وإلا نفس المحافظة، مع شرط مطابقة الفصيلة الحالي.
     const area = locations.describe(e.governorateId, e.districtId);
     const place = area.district?.ar || area.governorate?.ar || '';
     await notify(

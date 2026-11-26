@@ -9,7 +9,7 @@ export interface RequestRow {
   hospital_name: string;
   hospital_id: number | null;
   governorate_id: string;
-  district_id: string;
+  district_id: string | null;
   urgency: string;
   deadline: Date | null;
   contact_phone: string;

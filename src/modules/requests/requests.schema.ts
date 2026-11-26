@@ -26,7 +26,7 @@ export const requestBodySchema = z.object({
     .nullable()
     .optional(),
   governorateId: nonempty('governorateId is required'),
-  districtId: nonempty('districtId is required'),
+  districtId: nonempty('districtId is required').nullable().optional(),
   urgency: z
     .string({ error: 'invalid urgency' })
     .refine((v) => URGENCIES.includes(v), 'invalid urgency'),
@@ -103,7 +103,7 @@ export type RequestUpdate = z.infer<typeof requestUpdateSchema>;
 export type RequestQuery = z.infer<typeof requestQuerySchema>;
 export function validateLocation(
   governorateId: string,
-  districtId: string
+  districtId: string | null
 ): string | null {
   return locations.validate(governorateId, districtId);
 }

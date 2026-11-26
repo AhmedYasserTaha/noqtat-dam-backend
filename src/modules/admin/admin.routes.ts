@@ -4,11 +4,14 @@ import path from 'node:path';
 import type { Express, RequestHandler } from 'express';
 import type { AdminService } from './admin.service';
 import { adminLoginSchema, adminQuerySchema } from './admin.schema';
+import type { ContentService } from '../content/content.service';
+import { contentSchema } from '../content/content.schema';
 export function mountAdmin(
   app: Express,
   auth: RequestHandler,
   limit: RequestHandler,
-  service: AdminService
+  service: AdminService,
+  content: ContentService
 ) {
   const router = express.Router();
   router.use((_req, res, next) => {
@@ -40,6 +43,12 @@ export function mountAdmin(
   );
   router.get('/stats', async (_req, res) => {
     res.json(await service.stats());
+  });
+  router.get('/content/:slug', async (req, res) => {
+    res.json(await content.read(String(req.params.slug)));
+  });
+  router.put('/content/:slug', async (req, res) => {
+    res.json(await content.save(String(req.params.slug), contentSchema.parse(req.body)));
   });
   for (const kind of ['users', 'requests', 'posts'] as const)
     router.get(

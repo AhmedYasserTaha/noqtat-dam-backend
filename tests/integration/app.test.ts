@@ -892,6 +892,22 @@ test('admin access, search, stats and private user fields', async (t) => {
   const owner = await makeUser(api, '01012345678');
   const member = await makeUser(api, '01112345678');
   process.env.ADMIN_USER_IDS = String(owner.user.id);
+  const contentPath = '/admin/api/content/about';
+  assert.equal((await api.get(contentPath)).status, 401);
+  assert.equal((await api.get(contentPath, undefined, member.token)).status, 403);
+  const originalContent = await (await api.get(contentPath, undefined, owner.token)).json();
+  const updatedContent = { ...originalContent.document, title: { ar: 'عنوان جديد', en: 'Updated title' } };
+  assert.equal((await api.put(contentPath, updatedContent, member.token)).status, 403);
+  assert.equal((await api.put(contentPath, { ...updatedContent, sections: [] }, owner.token)).status, 400);
+  assert.equal((await api.put(contentPath, updatedContent, owner.token)).status, 200);
+  const published = await (await api.get('/content/about?lang=en')).json();
+  assert.equal(published.title, 'Updated title');
+  assert.equal((await (await api.get('/content/about?lang=ar')).json()).title, 'عنوان جديد');
+  assert.equal((await (await api.get(contentPath, undefined, owner.token)).json()).document.title.en, 'Updated title');
+  assert.equal((await api.get('/content/faq')).status, 200);
+  assert.equal((await api.put('/admin/api/content/missing', updatedContent, owner.token)).status, 404);
+  await migrate(api.pool, () => {});
+  assert.equal((await (await api.get('/content/about?lang=en')).json()).title, 'Updated title');
   assert.equal((await api.get('/admin/api/users')).status, 401);
   assert.equal(
     (await api.get('/admin/api/users', undefined, member.token)).status,
@@ -1020,7 +1036,8 @@ test('migrations are additive and safe to run again on a database that already h
     '001_token_version.sql',
     '002_hospitals.sql',
     '003_followups.sql',
-    '004_notification_params.sql'
+    '004_notification_params.sql',
+    '005_content_documents.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -1825,8 +1842,11 @@ test('hospital directory: listing, linking to requests, old requests stay valid'
   assert.equal((await relinked.json()).hospitalLocation.longitude, 31.38);
 });
 
-test('donor alerts: exact blood type, same governorate, same district first, no medical filter', async (t) => {
-  const api = await start();
+test('donor alerts: district targeting, governorate fallback, exclusions and unique tokens', async (t) => {
+  const sent: { tokens: string[]; message: PushMessage }[] = [];
+  const api = await start({ push: { send: async (tokens, message) => {
+    sent.push({ tokens, message }); return [];
+  } } });
   t.after(() => api.close());
   const districts = (
     await (await api.get('/locations/governorates/EG13/districts')).json()
@@ -1856,7 +1876,16 @@ test('donor alerts: exact blood type, same governorate, same district first, no 
   await api.pool.query(
     "UPDATE users SET last_donation_at = now() - interval '2 days' WHERE phone = '01012345679'"
   );
-  await api.post('/requests', requestBody(districts[0]), author.token);
+  await api.pool.query("UPDATE users SET fcm_token='shared-token' WHERE id IN ($1,$2)", [sameDistrict.user.id, recent.user.id]);
+  await api.pool.query("UPDATE users SET fcm_token='other-token' WHERE id=$1", [otherDistrict.user.id]);
+  const muted = await makeUser(api, '01112345679', { bloodType: 'B-', governorateId: 'EG13', districtId: districts[0] });
+  const unavailable = await makeUser(api, '01212345679', { bloodType: 'B-', governorateId: 'EG13', districtId: districts[0] });
+  await api.pool.query("UPDATE users SET notifications_enabled=false, fcm_token='muted' WHERE id=$1", [muted.user.id]);
+  await api.pool.query("UPDATE users SET is_available=false, fcm_token='unavailable' WHERE id=$1", [unavailable.user.id]);
+  await api.pool.query("UPDATE users SET blood_type='B-', governorate_id='EG13', district_id=$1, fcm_token='author' WHERE id=$2", [districts[0], author.user.id]);
+  const created = await api.post('/requests', requestBody(districts[0]), author.token);
+  assert.equal(created.status, 201);
+  const request = await created.json();
   await api.app.locals.settle();
   const inbox = async (u: { token: string }) =>
     (await api.get('/notifications', undefined, u.token)).json();
@@ -1864,18 +1893,25 @@ test('donor alerts: exact blood type, same governorate, same district first, no 
   assert.equal(hit.items.length, 1);
   assert.ok(hit.items[0].title.includes('B-'));
   assert.ok(hit.items[0].title.startsWith('عاجل'));
-  assert.equal((await inbox(otherDistrict)).items.length, 1);
+  assert.equal((await inbox(otherDistrict)).items.length, 0);
   assert.equal((await inbox(recent)).items.length, 1);
   assert.equal((await inbox(compatible)).items.length, 0);
   assert.equal((await inbox(author)).items.length, 0);
-  // الترتيب: نفس المركز الأول
-  const order = (
-    await api.pool.query('SELECT user_id FROM notifications ORDER BY id')
-  ).rows.map((r: { user_id: number }) => r.user_id);
-  assert.equal(
-    order.indexOf(otherDistrict.user.id) > order.indexOf(sameDistrict.user.id),
-    true
-  );
+  assert.equal((await inbox(muted)).items.length, 0);
+  assert.equal((await inbox(unavailable)).items.length, 0);
+  assert.deepEqual(sent[0]!.tokens, ['shared-token']);
+  assert.deepEqual(sent[0]!.message.data, { type: 'new_request', postId: request.id });
+  for (const districtId of [null, undefined]) {
+    const body: Record<string, unknown> = requestBody(districts[0]);
+    if (districtId === undefined) delete body.districtId;
+    else body.districtId = districtId;
+    assert.equal((await api.post('/requests', body, author.token)).status, 201);
+    await api.app.locals.settle();
+  }
+  assert.equal((await inbox(otherDistrict)).items.length, 2);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[1]!.tokens.sort(), ['other-token', 'shared-token']);
+  assert.deepEqual(sent[2]!.tokens.sort(), ['other-token', 'shared-token']);
 });
 
 test('donor reports never change the count; only the requester sets it by hand', async (t) => {
