@@ -1,7 +1,7 @@
 # API
 
-كل الردود JSON. كل المسارات (غير تسجيل الدخول/التسجيل/المحافظات) محتاجة `Authorization: Bearer <token>`.
-الأخطاء: `{ "error": "..." }` بكود 400 / 401 / 403 / 404 / 409 / 429.
+كل الردود JSON. مسارات الحساب والطلبات والمنشورات والإشعارات والمستشفيات محتاجة `Authorization: Bearer <token>`. مسارات `/auth/*` والمحافظات و`/content` و`/content/:slug` و`/meta/labels` و`/meta/messages` عامة.
+الأخطاء: `{ "error": "...", "code": "...", "message": "..." }`؛ `error` ثابت بالإنجليزي و`message` بلغة الطلب. أكواد HTTP تشمل 400 / 401 / 403 / 404 / 409 / 413 / 429 / 500.
 القيم: الفصيلة `A+ A- B+ B- AB+ AB- O+ O-`، الاستعجال `critical` (عاجل جدًا) / `within_24h` (خلال 24 ساعة) / `scheduled` (موعد محدد، لازم `deadline`)، حالة الطلب `open` / `fulfilled` / `cancelled` / `expired` (بتتحسب لما الميعاد يعدّي).
 التواريخ ISO 8601. الأرقام بصيغة `01012345678` (بيقبل `010 1234 5678` و`+201012345678`).
 
@@ -58,6 +58,7 @@ request:
 
 ## "هتبرع"
 
+- `GET /pledges/mine?status=all&limit=20&cursor=...` (محتاج تسجيل دخول) -> `{ items: [{ status, createdAt, updatedAt, request }], nextCursor, hasMore }`. تبرعات المستخدم الحالي فقط؛ `status` اختياري وافتراضي `all`، والقيم: `all`, `on_the_way`, `donated`, `cancelled`. تاريخا `createdAt` و`updatedAt` يخصان التعهد، و`request` بنفس شكل الطلب الحالي، بما فيه `id` وصلاحيات ظهور رقم التواصل: ظاهر للمتعهد في حالة `on_the_way` أو `donated`، و`null` لو ألغى. يشمل الطلبات المقفولة والمنتهية، والأحدث حسب تاريخ إنشاء التعهد أولًا، ثم رقم الطلب تنازليًا عند تساوي التاريخ. الرد دائمًا مرقّم حتى من غير معاملات؛ `limit` الافتراضي 20 والحد الأقصى 50، وابعت `nextCursor` كما هو لجلب الصفحة التالية. تحديث الحالة يظل عبر `PATCH /requests/:id/pledge`.
 - `POST /requests/:id/pledge` -> 201 request (بيفتح رقم التواصل). 403 على طلبك، 409 لو الطلب مقفول أو انت ملتزم قبل كده.
 - `PATCH /requests/:id/pledge` `{ status: "donated" | "cancelled" }`. "donated" إقرار من المتبرع بس: مبيغيّرش `bagsCollected` ولا حالة الطلب ولا بروفايله. صاحب الطلب هو اللي بيحدّث الأكياس والحالة.
 
@@ -102,6 +103,8 @@ Request pagination supports nextCursor/cursor and nextBefore/before.
 
 الإعداد: شغّل `npm run build && npm run migrate` علشان يتضاف عمود `notifications.params` (migration `004_notification_params.sql`، إضافة بس). التحقق: `npm test` (٤٦ اختبار).
 
+حالة الدمج وقت مراجعة التوثيق في 26 نوفمبر 2026: مسارات المحتوى و`meta` متوصلة في `src/app.ts`، ومعالج الأخطاء بيستخدم الترجمة. ترجمة قائمة الإشعارات متوصلة بالخدمة؛ ملاحظات إن الأجزاء دي لسه غير متوصلة تخص نسخة أقدم من الكود. وجود ملف migration في المشروع مش تأكيد إنه اتشغّل على قاعدة البيانات المحلية أو السيرفر.
+
 ## ترقيم الصفحات (Pagination)
 
 - القوائم اللي كانت بترجع Array كاملة (`GET /profile/donations`، `GET /requests/:id/pledges`، `GET /hospitals`، `GET /locations/governorates`، `GET /locations/governorates/:id/districts`) و`GET /requests/mine` بتدعم الترقيم بالاختيار: ابعت `limit` (١ لـ ٥٠، الافتراضي ٢٠) و/أو `cursor`، وبترجع `{ items, nextCursor, hasMore }`. `nextCursor` مؤشر مبهم، ابعته زي ما هو في الطلب اللي بعده، و`null` معناه مفيش صفحة تانية.
@@ -116,7 +119,7 @@ Request pagination supports nextCursor/cursor and nextBefore/before.
 - كل خطأ شكله `{ error, code, message }`: `error` رسالة إنجليزية ثابتة (للتوافق)، `code` كود ثابت للبرمجة (مثلًا `phone_taken`, `weak_password`, `request_closed`)، `message` نص جاهز للعرض بلغة المستخدم.
 - `GET /meta/messages` (عام) بيرجّع كل الأخطاء بالكود والرسالة بلغتك. `GET /meta/labels` (عام) بيرجّع تسميات كل الحالات: `requestStatus, urgency, pledgeStatus, reaction, reportReason, requestFilter, mineTab, hospitalVerification`.
 - أي مسار مش موجود بيرجّع 404 JSON بكود `route_not_found`.
-- ملحوظة: نص الإشعارات (title/body) بيتخزن بالعربي وقت الإنشاء، ومش مترجم لسه.
+- قائمة الإشعارات بتعرض `title` و`body` بلغة الطلب لو الصف فيه `params`؛ الصفوف من غير `params` بترجع النص المخزّن. التفاصيل في "ترجمة الإشعارات".
 
 ## الخصوصية والشروط والأسئلة الشائعة (عام، من غير تسجيل دخول)
 
@@ -152,6 +155,6 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 ```
 
 - `limit`: رقم من ١ لـ ٩٩٩٩ والسيرفر بيقصّه على ٥٠ كحد أقصى (الافتراضي ٢٠). `limit=0` بيتحول لـ ١. أي قيمة مش رقم صحيح -> 400.
-- ترتيب كل قائمة ثابت (الأحدث أولًا في `mine` والإقرارات، بالاسم ثم الـ id في المستشفيات، بترتيب الإنشاء في التعهدات) فالصفحات مفيهاش تكرار ولا نقص.
+- ترتيب كل قائمة ثابت (الأحدث أولًا في `mine` والإقرارات، بالاسم ثم الـ id في المستشفيات، بترتيب الإنشاء في التعهدات). الترقيم الجديد بيعتمد على offset داخل cursor مبهم؛ لو البيانات اتضافت أو اتحذفت بين طلبات الصفحات، ممكن يحصل تكرار أو تفويت عناصر.
 - الـ `cursor` مبهم: ابعته زي ما رجع. آخر صفحة بتبقى `nextCursor: null`. `cursor` بعد النهاية بيرجّع `items: []`.
 - الـ `content` بيرجّع `isDraft: true` للخصوصية والشروط: النص ده وصف لشغل التطبيق الحالي ومش نص قانوني جاهز للإطلاق.

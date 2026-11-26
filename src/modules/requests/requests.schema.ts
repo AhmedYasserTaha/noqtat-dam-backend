@@ -79,6 +79,12 @@ export const pageQuerySchema = z.object({
   limit: z.string().optional(),
   cursor: z.string().optional()
 });
+export const myPledgesQuerySchema = pageQuerySchema.extend({
+  status: z.enum(['all', 'on_the_way', 'donated', 'cancelled'], {
+    error: 'invalid status'
+  }).default('all')
+});
+export type MyPledgesQuery = z.infer<typeof myPledgesQuerySchema>;
 export const mineQuerySchema = z.object({
   limit: z.string().optional(),
   cursor: z.string().optional(),

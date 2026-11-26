@@ -5,6 +5,21 @@ import type { UserRow } from '../users/users.types';
 export function createRequestsRepository(q: Query) {
   const select = "SELECT p.* FROM posts p WHERE p.type = 'blood_request'";
   return {
+    async myPledges(userId: number, status: string, page: { limit: number; offset: number }) {
+      const params: unknown[] = [userId];
+      const filter = status === 'all' ? '' : ' AND pl.status = $2';
+      if (status !== 'all') params.push(status);
+      return (await q<RequestRow & {
+        pledge_status: string;
+        pledge_created_at: Date;
+        pledge_updated_at: Date;
+      }>(
+        "SELECT p.*, pl.status AS pledge_status, pl.created_at AS pledge_created_at, pl.updated_at AS pledge_updated_at FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND p.type = 'blood_request'" +
+        filter + ' ORDER BY pl.created_at DESC, pl.post_id DESC LIMIT ' +
+        (page.limit + 1) + ' OFFSET ' + page.offset,
+        params
+      )).rows;
+    },
     async pledgesFor(ids: number[]) {
       if (!ids.length) return [];
       return (

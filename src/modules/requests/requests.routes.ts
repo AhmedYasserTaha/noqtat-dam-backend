@@ -6,6 +6,7 @@ import {
   requestQuerySchema,
   mineQuerySchema,
   pageQuerySchema,
+  myPledgesQuerySchema,
   idSchema,
   pledgeSchema
 } from './requests.schema';
@@ -15,6 +16,12 @@ export function mountRequests(
   auth: RequestHandler,
   service: RequestsService
 ) {
+  app.get('/pledges/mine', auth, async (
+    req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+    res
+  ) => {
+    res.json(await service.myPledges(myPledgesQuerySchema.parse(req.query), req.user));
+  });
   app.post(
     '/requests',
     auth,

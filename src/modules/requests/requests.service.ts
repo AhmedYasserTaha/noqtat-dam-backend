@@ -20,6 +20,7 @@ import type {
   RequestUpdate,
   RequestQuery
 } from './requests.schema';
+import type { MyPledgesQuery } from './requests.schema';
 import { validateLocation } from './requests.schema';
 import type { RequestRow, RequestWrite } from './requests.types';
 export interface RequestDependencies {
@@ -270,6 +271,20 @@ export function createRequestsService(deps: RequestDependencies) {
             ? (last.urgency === 'critical' ? '0-' : '1-') + last.id
             : null,
         nextBefore: rows.length === limit && last ? last.id : null
+      };
+    },
+    async myPledges(input: MyPledgesQuery, user: UserRow) {
+      const page = parsePage(input);
+      const paged = toPaged(await r.myPledges(user.id, input.status, page), page);
+      const requests = await decorate(paged.items, user.id);
+      return {
+        ...paged,
+        items: paged.items.map((row, index) => ({
+          status: row.pledge_status,
+          createdAt: iso(row.pledge_created_at),
+          updatedAt: iso(row.pledge_updated_at),
+          request: requests[index]!
+        }))
       };
     },
     async mine(tab: string, user: UserRow, input: PageInput = {}) {

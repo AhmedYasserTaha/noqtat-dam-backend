@@ -75,6 +75,54 @@ async function start(options: AppOptions = {}) {
 const MANSOURA = { governorateId: 'EG13', districtId: null };
 
 type Api = Awaited<ReturnType<typeof start>>;
+test('my pledges: filters, pagination, closed requests and current contact permissions', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const district = await firstDistrict(api, 'EG13');
+  const author = await makeUser(api, '01012345678');
+  const donor = await makeUser(api, '01112345678');
+  const other = await makeUser(api, '01212345678');
+  const ids: number[] = [];
+  for (const status of ['on_the_way', 'donated', 'cancelled']) {
+    const request = await (await api.post('/requests', requestBody(district), author.token)).json();
+    ids.push(request.id);
+    await api.post('/requests/' + request.id + '/pledge', {}, donor.token);
+    if (status !== 'on_the_way') {
+      await api.patch('/requests/' + request.id + '/pledge', { status }, donor.token);
+    }
+  }
+  await api.pool.query("UPDATE posts SET status='fulfilled' WHERE id=$1", [ids[1]]);
+  await api.pool.query("UPDATE posts SET deadline=$1 WHERE id=$2", [new Date('2020-01-01'), ids[0]]);
+  assert.equal((await api.get('/pledges/mine')).status, 401);
+  for (const query of ['status=unknown', 'limit=abc', 'cursor=invalid']) {
+    assert.equal((await api.get('/pledges/mine?' + query, undefined, donor.token)).status, 400);
+  }
+  const first = await (await api.get('/pledges/mine?status=all&limit=2', undefined, donor.token)).json();
+  assert.equal(first.items.length, 2);
+  assert.equal(first.hasMore, true);
+  const last = await (await api.get('/pledges/mine?limit=2&cursor=' + first.nextCursor, undefined, donor.token)).json();
+  assert.equal(last.items.length, 1);
+  assert.equal(last.nextCursor, null);
+  assert.equal(last.hasMore, false);
+  const items = [...first.items, ...last.items];
+  assert.deepEqual(items.map((item) => item.request.id), [...ids].reverse());
+  for (const item of items) {
+    assert.ok(item.createdAt);
+    assert.ok(item.updatedAt);
+    const detail = await (await api.get('/requests/' + item.request.id, undefined, donor.token)).json();
+    assert.deepEqual(item.request, detail);
+    assert.equal(item.request.contactPhone, item.status === 'cancelled' ? null : '01099998888');
+  }
+  assert.equal(items.find((item) => item.status === 'on_the_way').request.status, 'expired');
+  assert.equal(items.find((item) => item.status === 'donated').request.status, 'fulfilled');
+  for (const status of ['on_the_way', 'donated', 'cancelled']) {
+    const filtered = await (await api.get('/pledges/mine?status=' + status, undefined, donor.token)).json();
+    assert.equal(filtered.items.length, 1);
+    assert.equal(filtered.items[0].status, status);
+  }
+  const empty = await (await api.get('/pledges/mine', undefined, other.token)).json();
+  assert.deepEqual(empty, { items: [], nextCursor: null, hasMore: false });
+});
 test('FCM token endpoint requires authentication and validates register/clear payloads', async () => {
   const api = await start();
   try {
