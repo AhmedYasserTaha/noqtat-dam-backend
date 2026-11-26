@@ -75,6 +75,50 @@ async function start(options: AppOptions = {}) {
 const MANSOURA = { governorateId: 'EG13', districtId: null };
 
 type Api = Awaited<ReturnType<typeof start>>;
+test('multiple request districts: validation, legacy compatibility, targeting and edits', async (t) => {
+  const api = await start();
+  t.after(() => api.close());
+  const ds = await (await api.get('/locations/governorates/EG13/districts')).json();
+  const d1 = ds[0].id as string, d2 = ds[1].id as string, d3 = ds[2].id as string;
+  const author = await makeUser(api, '01012345678');
+  const donors = [];
+  for (const [index, districtId] of [d1, d2, d3].entries()) {
+    donors.push(await makeUser(api, ['01112345678', '01212345678', '01512345678'][index]!, { bloodType: 'B-', governorateId: 'EG13', districtId }));
+  }
+  const base = requestBody(d1);
+  const response = await api.post('/requests', { ...base, districtId: undefined, districtIds: [d1, d2, d1] }, author.token);
+  assert.equal(response.status, 201);
+  const created = await response.json();
+  assert.deepEqual(created.districtIds, [d1, d2]);
+  assert.equal(created.districts.length, 2);
+  await api.app.locals.settle();
+  for (const [i, donor] of donors.entries()) {
+    const inbox = await (await api.get('/notifications', undefined, donor.token)).json();
+    assert.equal(inbox.items.length, i < 2 ? 1 : 0);
+  }
+  const path = '/requests/' + created.id;
+  const preserved = await (await api.patch(path, { notes: 'edited' }, author.token)).json();
+  assert.deepEqual(preserved.districtIds, [d1, d2]);
+  const changed = await (await api.patch(path, { districtIds: [d3] }, author.token)).json();
+  assert.deepEqual(changed.districtIds, [d3]);
+  assert.equal(changed.districtId, created.districtId);
+  assert.equal(changed.hospitalId, created.hospitalId);
+  for (const districtIds of [null, []]) {
+    const cleared = await (await api.patch(path, { districtIds }, author.token)).json();
+    assert.equal(cleared.districtIds, null);
+  }
+  assert.equal((await api.post('/requests', { ...base, districtIds: [d1, d2] }, author.token)).status, 400);
+  assert.equal((await api.patch(path, { districtIds: ['unknown'] }, author.token)).status, 400);
+  const foreign = await firstDistrict(api, 'EG01');
+  assert.equal((await api.patch(path, { districtIds: [foreign] }, author.token)).status, 400);
+  assert.equal((await api.patch(path, { districtIds: 'invalid' }, author.token)).status, 400);
+  const legacy = await (await api.post('/requests', base, author.token)).json();
+  assert.deepEqual(legacy.districtIds, [d1]);
+  assert.equal(legacy.districtId, d1);
+  await api.app.locals.settle();
+  const thirdInbox = await (await api.get('/notifications', undefined, donors[2].token)).json();
+  assert.equal(thirdInbox.items.length, 0);
+});
 test('my pledges: filters, pagination, closed requests and current contact permissions', async (t) => {
   const api = await start();
   t.after(() => api.close());
@@ -1037,7 +1081,8 @@ test('migrations are additive and safe to run again on a database that already h
     '002_hospitals.sql',
     '003_followups.sql',
     '004_notification_params.sql',
-    '005_content_documents.sql'
+    '005_content_documents.sql',
+    '006_request_districts.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(

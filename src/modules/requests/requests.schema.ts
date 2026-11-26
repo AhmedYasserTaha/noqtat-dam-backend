@@ -27,6 +27,7 @@ export const requestBodySchema = z.object({
     .optional(),
   governorateId: nonempty('governorateId is required'),
   districtId: nonempty('districtId is required').nullable().optional(),
+  districtIds: z.array(nonempty('districtId is required')).nullable().optional(),
   urgency: z
     .string({ error: 'invalid urgency' })
     .refine((v) => URGENCIES.includes(v), 'invalid urgency'),

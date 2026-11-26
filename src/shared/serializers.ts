@@ -80,6 +80,9 @@ function requestOut(p: RequestRow, ctx: RequestContext) {
       : null,
     governorateId: p.governorate_id,
     districtId: p.district_id,
+    districtIds: p.district_ids === undefined ? (p.district_id ? [p.district_id] : null) : p.district_ids,
+    districts: (p.district_ids === undefined ? (p.district_id ? [p.district_id] : []) : p.district_ids ?? [])
+      .map(id => locations.describe(p.governorate_id, id).district),
     ...locations.describe(p.governorate_id, p.district_id),
     urgency: p.urgency,
     deadline: iso(p.deadline),

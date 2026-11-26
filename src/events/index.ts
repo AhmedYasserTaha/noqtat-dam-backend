@@ -9,6 +9,7 @@ export interface RequestEvent {
   hospitalName: string;
   governorateId: string;
   districtId?: string;
+  districtIds?: string[] | null;
   urgency?: string;
   bagsCollected?: number;
   recipients?: number[];

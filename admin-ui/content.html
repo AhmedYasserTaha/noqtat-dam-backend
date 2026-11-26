@@ -1,16 +1,18 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>إدارة نصوص التطبيق</title><link rel="stylesheet" href="/admin/style.css"><link rel="stylesheet" href="/admin/content.css"></head>
-<body><main class="content-page">
-<a href="/admin/">العودة للداش بورد</a><h1>نصوص التطبيق</h1>
-<p>التعديلات المحفوظة تظهر مباشرة في API المحتوى. التطبيق يعرضها لو بيقرأ النصوص من الـAPI.</p>
-<label>الصفحة <select id="document"><option value="about">عن التطبيق</option><option value="faq">الأسئلة الشائعة</option><option value="privacy">الخصوصية</option><option value="terms">الشروط</option></select></label>
-<button id="load" type="button">تحميل الصفحة</button>
+<body>
+<aside><a class="brand" href="/admin/">♥ نقطة دم</a><p class="aside-label">إدارة التطبيق</p><nav aria-label="القائمة الرئيسية"><a href="/admin/">نظرة عامة والبيانات</a><a class="active" href="/admin/content.html" aria-current="page">إدارة النصوص</a></nav><div class="aside-bottom"><span>محتوى واحد، بلغتين</span><a href="/admin/">العودة للداش بورد ←</a></div></aside>
+<main class="content-page">
+<header><div><span class="eyebrow">المحتوى والصفحات</span><h1>نصوص التطبيق</h1></div><span class="editor-tag">العربية / English</span></header>
+<p class="content-intro">كل كلمة في مكانها. عدّل محتوى الصفحات بالعربي والإنجليزي، واحفظ التغييرات من هنا.</p>
+<div class="document-toolbar"><label for="document">الصفحة <select id="document"><option value="about">عن التطبيق</option><option value="faq">الأسئلة الشائعة</option><option value="privacy">الخصوصية</option><option value="terms">الشروط</option></select></label>
+<button id="load" class="secondary" type="button">تحميل الصفحة</button></div>
 <p id="message" role="status"></p>
 <form id="editor" hidden>
-<label><input id="draft" type="checkbox"> محتوى مسودة</label>
-<p>حفظ التعديلات ينشرها فورًا. علامة «مسودة» وصف للمحتوى، وليست منعًا لنشره.</p>
-<div class="languages"><label>العنوان بالعربي<input id="title-ar" required maxlength="10000"></label><label>العنوان بالإنجليزي<input id="title-en" dir="ltr" required maxlength="10000"></label></div>
-<div id="sections"></div><button id="add" type="button">إضافة قسم</button>
-<button id="save" class="primary">حفظ ونشر التعديلات</button>
+<div class="editor-heading"><div><h2>عنوان الصفحة</h2><p class="muted">العنوان الذي يظهر للمستخدم في كل لغة.</p></div><label class="draft-switch"><input id="draft" type="checkbox"> محتوى مسودة</label></div>
+<div class="languages title-fields"><label>العنوان بالعربي<input id="title-ar" required maxlength="10000"></label><label>العنوان بالإنجليزي<input id="title-en" dir="ltr" required maxlength="10000"></label></div>
+<div class="sections-heading"><h2>أقسام الصفحة</h2><span class="muted">عنوان ونص لكل قسم</span></div>
+<div id="sections"></div><div class="editor-actions"><button id="add" class="secondary" type="button">+ إضافة قسم</button><button id="save" class="primary">حفظ ونشر التعديلات</button></div>
+<p class="publish-note">الحفظ ينشر التعديلات فورًا، حتى لو المحتوى مسودة. تظهر التغييرات في التطبيق عندما يقرأ الصفحات من خدمة المحتوى.</p>
 </form></main><script src="/admin/content.js"></script></body></html>

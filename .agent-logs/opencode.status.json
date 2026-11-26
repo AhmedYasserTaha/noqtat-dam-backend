@@ -1,0 +1,9 @@
+﻿{
+    "agent":  "opencode",
+    "task":  "Read-only audit (DO NOT EDIT ANY FILES): Inspect src/app.ts, src/modules/, src/services/, and src/middleware/. List: 1) all bugs, security issues, unhandled errors, or TODOs, 2) incomplete features (e.g. SMS, push, followups, admin). Cite exact file paths.",
+    "status":  "Failed",
+    "errorType":  "timeout",
+    "exitCode":  "-1",
+    "started":  "2026-11-26T18:47:26.1120331+02:00",
+    "duration":  "187s"
+}

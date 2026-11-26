@@ -69,7 +69,7 @@ async function load() {
       const head = document.createElement('tr'); for (const key of columns) head.append(cell(labels[key], 'th')); head.append(cell('التفاصيل', 'th')); $('table-head').replaceChildren(head); $('table-body').replaceChildren();
       for (const row of data.items) {
         const tr = document.createElement('tr');
-        for (const key of columns) { let value = display(key, key === 'status' ? status(row) : row[key]); if (key === 'text' && value.length > 65) value = value.slice(0, 65) + '…'; tr.append(cell(value)); }
+        for (const key of columns) { let value = display(key, key === 'status' ? status(row) : row[key]); if (key === 'text' && value.length > 65) value = value.slice(0, 65) + '…'; const entry = cell(value); if (key === 'status') { const badge = cell(value, 'span'); badge.className = 'badge badge-' + status(row); entry.replaceChildren(badge); } if (key === 'phone') entry.dir = 'ltr'; tr.append(entry); }
         const td = document.createElement('td'); const button = document.createElement('button'); button.className = 'secondary'; button.textContent = 'تفاصيل'; button.onclick = () => showDetails(row); td.append(button); tr.append(td); $('table-body').append(tr);
       }
       if (!data.items.length) { const td = cell('لا توجد بيانات مطابقة.'); td.colSpan = columns.length + 1; const tr = document.createElement('tr'); tr.append(td); $('table-body').append(tr); }

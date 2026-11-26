@@ -152,13 +152,14 @@ export function createUsersRepository(q: Query) {
       governorateId: string,
       authorId: number,
       bloodType: string,
-      districtId: string | null,
+      districtIds: string[] | null,
       query = q
     ) {
       return (
         await query<{ id: number }>(
-          'SELECT id FROM users WHERE governorate_id = $1 AND blood_type = $3 AND is_available = true AND notifications_enabled = true AND id <> $2 AND ($4::text IS NULL OR district_id = $4) ORDER BY id',
-          [governorateId, authorId, bloodType, districtId]
+          'SELECT id FROM users WHERE governorate_id = $1 AND blood_type = $3 AND is_available = true AND notifications_enabled = true AND id <> $2' +
+            (districtIds?.length ? ' AND district_id IN (' + districtIds.map((_, i) => '$' + (i + 4)).join(',') + ')' : '') + ' ORDER BY id',
+          [governorateId, authorId, bloodType, ...(districtIds ?? [])]
         )
       ).rows.map((row) => row.id);
     }

@@ -23,7 +23,7 @@ export function registerNotificationListeners(
         e.governorateId,
         e.authorId,
         e.bloodType,
-        e.districtId ?? null
+        e.districtIds === undefined ? (e.districtId ? [e.districtId] : null) : e.districtIds
       ),
       {
         type: 'new_request',

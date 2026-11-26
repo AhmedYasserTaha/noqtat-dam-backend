@@ -57,6 +57,7 @@ export function createRequestsService(deps: RequestDependencies) {
     hospitalName: row.hospital_name,
     governorateId: row.governorate_id,
     districtId: row.district_id ?? undefined,
+    districtIds: row.district_ids === undefined ? (row.district_id ? [row.district_id] : null) : row.district_ids,
     urgency: row.urgency,
     bagsCollected: row.bags_collected,
     recipients
@@ -156,6 +157,22 @@ export function createRequestsService(deps: RequestDependencies) {
       out.governorate_id = g;
       out.district_id = d;
     }
+    const governorate = out.governorate_id ?? current?.governorate_id;
+    let targets = body.districtIds !== undefined
+      ? [...new Set(body.districtIds ?? [])]
+      : body.districtId !== undefined
+        ? (body.districtId ? [body.districtId] : [])
+        : current?.district_ids === undefined
+          ? (current?.district_id ? [current.district_id] : [])
+          : current.district_ids ?? [];
+    if (body.districtIds !== undefined && body.districtId !== undefined &&
+        (body.districtId === null ? targets.length !== 0 : targets.length !== 1 || targets[0] !== body.districtId))
+      throw new ValidationError('invalid query');
+    for (const district of targets) {
+      const error = validateLocation(governorate!, district);
+      if (error) throw new ValidationError(error);
+    }
+    out.district_ids = targets.length ? targets : null;
     const finalHospitalId =
       out.hospital_id !== undefined ? out.hospital_id : current?.hospital_id;
     const finalGovernorate = out.governorate_id ?? current?.governorate_id;
