@@ -148,6 +148,14 @@ export function createUsersRepository(q: Query) {
       ).rows;
     },
     // نفس الفصيلة والمركز لو محدد، وإلا نفس المحافظة، مع استبعاد غير المتاحين.
+    async notifiable(limit: number, query = q) {
+      return (
+        await query<{ id: number }>(
+          'SELECT id FROM users WHERE notifications_enabled = true ORDER BY id LIMIT $1',
+          [limit]
+        )
+      ).rows.map((row) => row.id);
+    },
     async recipients(
       governorateId: string,
       authorId: number,

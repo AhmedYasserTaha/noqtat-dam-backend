@@ -30,6 +30,7 @@ export function createUsersService(
     clearToken: repository.clearToken,
     byIds: repository.byIds,
     notificationRecipients: repository.recipients,
+    notifiableIds: () => repository.notifiable(1000),
     find: repository.find,
     byPhone: repository.byPhone,
     password: repository.password,

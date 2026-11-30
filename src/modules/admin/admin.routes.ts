@@ -6,12 +6,22 @@ import type { AdminService } from './admin.service';
 import { adminLoginSchema, adminQuerySchema } from './admin.schema';
 import type { ContentService } from '../content/content.service';
 import { contentSchema } from '../content/content.schema';
+import type { DonationsService } from '../donations/donations.service';
+import {
+  donationCreateSchema,
+  donationIdSchema,
+  donationUpdateNoteSchema,
+  donationUpdateSchema,
+  donationsQuerySchema
+} from '../donations/donations.schema';
+import { langOf } from '../../i18n/messages';
 export function mountAdmin(
   app: Express,
   auth: RequestHandler,
   limit: RequestHandler,
   service: AdminService,
-  content: ContentService
+  content: ContentService,
+  donations: DonationsService
 ) {
   const router = express.Router();
   router.use((_req, res, next) => {
@@ -49,6 +59,24 @@ export function mountAdmin(
   });
   router.put('/content/:slug', async (req, res) => {
     res.json(await content.save(String(req.params.slug), contentSchema.parse(req.body)));
+  });
+  router.get('/donations', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.json(await donations.list(donationsQuerySchema.parse(req.query), langOf(req)));
+  });
+  router.post('/donations', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.status(201).json(await donations.create(donationCreateSchema.parse(req.body || {}), langOf(req)));
+  });
+  router.get('/donations/:id', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.json(await donations.get(donationIdSchema.parse(req.params).id, langOf(req)));
+  });
+  router.put('/donations/:id', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.json(await donations.update(donationIdSchema.parse(req.params).id, donationUpdateSchema.parse(req.body || {}), langOf(req)));
+  });
+  router.delete('/donations/:id', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.json(await donations.remove(donationIdSchema.parse(req.params).id));
+  });
+  router.post('/donations/:id/updates', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
+    res.status(201).json(await donations.addUpdate(donationIdSchema.parse(req.params).id, donationUpdateNoteSchema.parse(req.body || {}).text));
   });
   for (const kind of ['users', 'requests', 'posts'] as const)
     router.get(
