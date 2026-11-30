@@ -46,6 +46,9 @@ import { createFollowupsService } from './modules/followups/followups.service';
 import { mountContent } from './modules/content/content.routes';
 import { createContentService } from './modules/content/content.service';
 import { createContentRepository } from './modules/content/content.repository';
+import { createDonationsRepository } from './modules/donations/donations.repository';
+import { createDonationsService } from './modules/donations/donations.service';
+import { mountDonations } from './modules/donations/donations.routes';
 import { mountMeta } from './modules/meta/meta.routes';
 import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
@@ -123,6 +126,19 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   const content = createContentService(createContentRepository(q));
   mountContent(app, content);
   mountMeta(app);
+  const donations = createDonationsService({
+    repository: createDonationsRepository(q),
+    announce: async (donation) => {
+      await notifications.notify(await users.notifiableIds(), {
+        type: 'new_donation',
+        postId: null,
+        params: { key: 'new_donation', donationTitle: donation.title, hospitalName: donation.hospital_name },
+        title: 'حالة تبرع جديدة: ' + donation.title,
+        body: donation.hospital_name + '. افتح تبويب «تبرعات» لمعرفة التفاصيل.'
+      });
+    }
+  });
+  mountDonations(app, auth, donations);
   mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users);
   mountRequests(app, auth, requests);
@@ -134,7 +150,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     auth,
     rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 }),
     createAdminService(createAdminRepository(users, requests, posts), users),
-    content
+    content,
+    donations
   );
   mountHome(app, auth, createHomeService(requests, posts, notifications));
   app.use((req, res) => {

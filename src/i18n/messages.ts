@@ -92,6 +92,18 @@ const CATALOG: Record<string, Message> = {
   'text is required (max 1000 characters)': { code: 'text_required', ar: 'اكتب نص (حد أقصى ١٠٠٠ حرف)', en: 'Text is required (max 1000 characters)' },
   'send { all: true } or { ids: [...] }': { code: 'invalid_read_body', ar: 'ابعت all أو ids', en: 'Send { all: true } or { ids: [...] }' },
   'content not found': { code: 'content_not_found', ar: 'الصفحة دي مش موجودة', en: 'Content not found' },
+  'donation not found': { code: 'donation_not_found', ar: 'حالة التبرع مش موجودة', en: 'Donation case not found' },
+  'invalid title': { code: 'invalid_title', ar: 'العنوان مش صالح', en: 'Invalid title' },
+  'invalid description': { code: 'invalid_description', ar: 'الوصف مش صالح', en: 'Invalid description' },
+  'invalid hospitalName': { code: 'invalid_hospital_name', ar: 'اسم المستشفى مش صالح', en: 'Invalid hospital name' },
+  'invalid governorateId': { code: 'invalid_governorate', ar: 'المحافظة مش صالحة', en: 'Invalid governorate' },
+  'invalid image url': { code: 'invalid_image_url', ar: 'رابط الصورة لازم يبدأ بـ https', en: 'Image URL must start with https' },
+  'invalid goalAmount': { code: 'invalid_goal_amount', ar: 'المبلغ المطلوب مش صالح', en: 'Invalid goal amount' },
+  'invalid collectedAmount': { code: 'invalid_collected_amount', ar: 'المبلغ المتجمع مش صالح', en: 'Invalid collected amount' },
+  'invalid donorsCount': { code: 'invalid_donors_count', ar: 'عدد المتبرعين مش صالح', en: 'Invalid donors count' },
+  'invalid transfer details': { code: 'invalid_transfer_details', ar: 'بيانات التحويل مش صالحة', en: 'Invalid transfer details' },
+  'invalid update text': { code: 'invalid_update_text', ar: 'نص التحديث مش صالح', en: 'Invalid update text' },
+  'invalid id': { code: 'invalid_id', ar: 'المعرّف مش صالح', en: 'Invalid id' },
   'route not found': { code: 'route_not_found', ar: 'العنوان ده مش موجود', en: 'Route not found' }
 };
 

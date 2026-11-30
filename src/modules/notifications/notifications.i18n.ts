@@ -8,9 +8,11 @@ export interface NotificationParams {
     | 'pledge'
     | 'pledge_update'
     | 'request_fulfilled'
-    | 'request_cancelled';
+    | 'request_cancelled'
+    | 'new_donation';
   bloodType?: string;
   hospitalName?: string;
+  donationTitle?: string;
   bagsNeeded?: number;
   actorName?: string;
   urgent?: boolean;
@@ -96,6 +98,15 @@ export function renderNotification(
             ' · ' +
             p.hospitalName +
             ') as fulfilled. Thank you for pledging.'
+      };
+    case 'new_donation':
+      return {
+        title: ar
+          ? 'حالة تبرع جديدة: ' + p.donationTitle
+          : 'New donation case: ' + p.donationTitle,
+        body: ar
+          ? p.hospitalName + '. افتح تبويب «تبرعات» لمعرفة التفاصيل.'
+          : p.hospitalName + '. Open the Donations tab for details.'
       };
     case 'request_cancelled':
       return {

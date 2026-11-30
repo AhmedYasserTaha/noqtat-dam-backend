@@ -1,0 +1,89 @@
+import type { Query } from '../../db/types';
+import type { DonationRow, DonationUpdateRow } from './donations.types';
+import type { DonationCreate, DonationUpdate } from './donations.schema';
+export function createDonationsRepository(q: Query) {
+  return {
+    async list(status: 'active' | 'completed' | null, limit: number) {
+      return (
+        await q<DonationRow>(
+          'SELECT * FROM donation_cases' +
+            (status ? ' WHERE status = $2' : '') +
+            " ORDER BY (status = 'active') DESC, COALESCE(completed_at, created_at) DESC, id DESC LIMIT $1",
+          status ? [limit, status] : [limit]
+        )
+      ).rows;
+    },
+    async find(id: number) {
+      return (
+        await q<DonationRow>('SELECT * FROM donation_cases WHERE id = $1', [id])
+      ).rows[0];
+    },
+    async create(input: DonationCreate) {
+      return (
+        await q<DonationRow>(
+          'INSERT INTO donation_cases (title,description,hospital_name,governorate_id,image_url,report_image_url,goal_amount,transfer_label,transfer_number) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+          [
+            input.title,
+            input.description,
+            input.hospitalName,
+            input.governorateId,
+            input.imageUrl,
+            input.reportImageUrl,
+            input.goalAmount,
+            input.transferLabel,
+            input.transferNumber
+          ]
+        )
+      ).rows[0]!;
+    },
+    async update(id: number, input: DonationUpdate, previous: DonationRow) {
+      const completedAt =
+        input.status === 'completed'
+          ? (previous.completed_at ?? new Date())
+          : null;
+      return (
+        await q<DonationRow>(
+          'UPDATE donation_cases SET title=$2,description=$3,hospital_name=$4,governorate_id=$5,image_url=$6,report_image_url=$7,goal_amount=$8,transfer_label=$9,transfer_number=$10,collected_amount=$11,donors_count=$12,status=$13,completed_at=$14,updated_at=now() WHERE id=$1 RETURNING *',
+          [
+            id,
+            input.title,
+            input.description,
+            input.hospitalName,
+            input.governorateId,
+            input.imageUrl,
+            input.reportImageUrl,
+            input.goalAmount,
+            input.transferLabel,
+            input.transferNumber,
+            input.collectedAmount,
+            input.donorsCount,
+            input.status,
+            completedAt
+          ]
+        )
+      ).rows[0]!;
+    },
+    async remove(id: number) {
+      return (await q('DELETE FROM donation_cases WHERE id = $1', [id]))
+        .rowCount;
+    },
+    async updates(id: number) {
+      return (
+        await q<DonationUpdateRow>(
+          'SELECT * FROM donation_updates WHERE case_id = $1 ORDER BY id DESC LIMIT 50',
+          [id]
+        )
+      ).rows;
+    },
+    async addUpdate(id: number, text: string) {
+      await q('UPDATE donation_cases SET updated_at=now() WHERE id=$1', [id]);
+      return (
+        await q<DonationUpdateRow>(
+          'INSERT INTO donation_updates (case_id,text) VALUES ($1,$2) RETURNING *',
+          [id, text]
+        )
+      ).rows[0]!;
+    }
+  };
+}
+export type DonationsRepository = ReturnType<typeof createDonationsRepository>;

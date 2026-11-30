@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>إدارة التبرعات</title><link rel="stylesheet" href="/admin/style.css"><link rel="stylesheet" href="/admin/content.css"><link rel="stylesheet" href="/admin/donations.css"></head>
+<body>
+<aside><a class="brand" href="/admin/">♥ نقطة دم</a><p class="aside-label">إدارة التطبيق</p><nav aria-label="القائمة الرئيسية"><a href="/admin/">نظرة عامة والبيانات</a><a class="active" href="/admin/donations.html" aria-current="page">التبرعات</a><a href="/admin/content.html">إدارة النصوص</a></nav></aside>
+<main class="content-page">
+<header><div><span class="eyebrow">التبرعات بالمال</span><h1>حالات التبرع</h1></div><button id="new" class="primary" type="button">+ حالة جديدة</button></header>
+<p id="message" role="status"></p>
+<div class="table-wrap"><table><thead><tr><th>العنوان</th><th>المستشفى</th><th>المتجمع / المطلوب</th><th>المتبرعون</th><th>الحالة</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<form id="editor" hidden>
+<h2 id="form-title">حالة جديدة</h2>
+<div class="grid">
+<label>العنوان<input id="title" required maxlength="120"></label>
+<label>المستشفى<input id="hospital" required maxlength="120"></label>
+<label>المحافظة<select id="governorate"><option value="">—</option></select></label>
+<label>المبلغ المطلوب (جنيه)<input id="goal" type="number" min="1" step="1" required dir="ltr"></label>
+<label>المبلغ المتجمع (جنيه)<input id="collected" type="number" min="0" step="1" value="0" dir="ltr"></label>
+<label>عدد المتبرعين<input id="donors" type="number" min="0" step="1" value="0" dir="ltr"></label>
+<label>رابط صورة الحالة (https)<input id="image" dir="ltr" maxlength="500"></label>
+<label>رابط صورة التقرير الطبي (https)<input id="report" dir="ltr" maxlength="500"></label>
+<label>وصف بيانات التحويل<input id="transfer-label" maxlength="120" placeholder="حساب المستشفى الرسمي"></label>
+<label>رقم الحساب / التحويل<input id="transfer-number" maxlength="80" dir="ltr"></label>
+<label>الحالة<select id="status"><option value="active">نشطة</option><option value="completed">مكتملة (تم بحمد الله)</option></select></label>
+</div>
+<label>القصة والتفاصيل<textarea id="description" required maxlength="3000" rows="6"></textarea></label>
+<div class="editor-actions"><button class="primary" id="save">حفظ</button><button type="button" id="cancel" class="secondary">إلغاء</button></div>
+<p class="publish-note">الحالة الجديدة بتظهر للمستخدمين فورًا وبيتبعتلهم إشعار. الدفع مش بيعدّي على السيرفر: التطبيق بيعرض بيانات التحويل بس.</p>
+</form>
+<section id="updates-box" hidden><h2>الأخبار والتحديثات</h2><form id="update-form"><label>تحديث جديد<textarea id="update-text" maxlength="1000" rows="3" required></textarea></label><button class="primary">نشر التحديث</button></form><ul id="updates"></ul></section>
+</main><script src="/admin/donations.js"></script></body></html>

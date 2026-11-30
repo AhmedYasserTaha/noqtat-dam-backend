@@ -1082,7 +1082,8 @@ test('migrations are additive and safe to run again on a database that already h
     '003_followups.sql',
     '004_notification_params.sql',
     '005_content_documents.sql',
-    '006_request_districts.sql'
+    '006_request_districts.sql',
+    '007_donation_cases.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -2143,4 +2144,69 @@ test('requester follow-up reminders: right trigger, once per day, capped, closed
   await api.patch('/requests/' + r2.id, { status: 'fulfilled' }, author.token);
   await api.patch('/requests/' + r3.id, { status: 'cancelled' }, author.token);
   assert.equal(await run(hours(500)), 0);
+});
+
+test('donation cases: admin-only management, public list/details, updates and announcement', async (t) => {
+  const previous = process.env.ADMIN_USER_IDS;
+  const api = await start();
+  t.after(() => {
+    api.server.close();
+    if (previous === undefined) delete process.env.ADMIN_USER_IDS;
+    else process.env.ADMIN_USER_IDS = previous;
+  });
+  const owner = await makeUser(api, '01012345678');
+  const member = await makeUser(api, '01112345678');
+  process.env.ADMIN_USER_IDS = String(owner.user.id);
+  const body = {
+    title: 'عملية قلب مفتوح',
+    description: 'مريض محتاج تبرعات لعملية',
+    hospitalName: 'مستشفى المنصورة الجامعي',
+    governorateId: 'EG12',
+    reportImageUrl: 'https://example.com/report.jpg',
+    goalAmount: 10000,
+    transferLabel: 'حساب المستشفى',
+    transferNumber: '1234567890'
+  };
+  assert.equal((await api.get('/donations')).status, 401);
+  assert.equal((await api.post('/admin/api/donations', body, member.token)).status, 403);
+  assert.equal((await api.post('/admin/api/donations', { ...body, goalAmount: 0 }, owner.token)).status, 400);
+  assert.equal((await api.post('/admin/api/donations', { ...body, imageUrl: 'http://x.com/a.jpg' }, owner.token)).status, 400);
+  const created = await api.post('/admin/api/donations', body, owner.token);
+  assert.equal(created.status, 201);
+  const donation = await created.json();
+  assert.equal(donation.status, 'active');
+  assert.equal(donation.collectedAmount, 0);
+  assert.equal(donation.governorateName, 'الدقهلية');
+  await api.app.locals.settle?.();
+  const inbox = await (await api.get('/notifications', undefined, member.token)).json();
+  assert.equal(inbox.items.length, 1);
+  assert.match(inbox.items[0].title, /عملية قلب مفتوح/);
+  const path = '/admin/api/donations/' + donation.id;
+  const edit = {
+    ...body,
+    collectedAmount: 3000,
+    donorsCount: 12,
+    status: 'active'
+  };
+  assert.equal((await api.put(path, edit, member.token)).status, 403);
+  const edited = await (await api.put(path, edit, owner.token)).json();
+  assert.equal(edited.collectedAmount, 3000);
+  assert.equal(edited.donorsCount, 12);
+  assert.equal((await api.post(path + '/updates', { text: '' }, owner.token)).status, 400);
+  assert.equal((await api.post(path + '/updates', { text: 'تم تجميع ٣٠٪' }, owner.token)).status, 201);
+  const second = await (await api.post('/admin/api/donations', { ...body, title: 'حالة تانية' }, owner.token)).json();
+  const done = await (await api.put('/admin/api/donations/' + second.id, { ...body, title: 'حالة تانية', collectedAmount: 10000, donorsCount: 40, status: 'completed' }, owner.token)).json();
+  assert.equal(done.status, 'completed');
+  assert.ok(done.completedAt);
+  const list = await (await api.get('/donations?lang=en', undefined, member.token)).json();
+  assert.deepEqual(list.items.map((i: { status: string }) => i.status), ['active', 'completed']);
+  assert.equal(list.items[0].governorateName, 'Dakahlia');
+  const details = await (await api.get('/donations/' + donation.id, undefined, member.token)).json();
+  assert.equal(details.updates.length, 1);
+  assert.equal(details.transferNumber, '1234567890');
+  assert.equal((await api.get('/donations/999', undefined, member.token)).status, 404);
+  assert.equal((await api.get('/donations/abc', undefined, member.token)).status, 400);
+  assert.equal((await api.del(path, undefined, owner.token)).status, 200);
+  assert.equal((await api.get(path, undefined, owner.token)).status, 404);
+  assert.equal((await api.get('/donations/' + donation.id, undefined, member.token)).status, 404);
 });
