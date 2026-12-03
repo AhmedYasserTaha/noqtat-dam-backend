@@ -9,6 +9,18 @@ let busy = false;
 const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع' };
 const labels = { id: 'المعرّف', name: 'الاسم', phone: 'الموبايل', blood_type: 'فصيلة الدم', governorate_id: 'كود المحافظة', district_id: 'كود المركز', is_available: 'متاح للتبرع', donations_count: 'عدد التبرعات المبلّغ عنها', created_at: 'تاريخ الإنشاء', author_id: 'معرّف صاحب المنشور', author_name: 'صاحب المنشور', type: 'النوع', text: 'المحتوى', bags_needed: 'الأكياس المطلوبة', bags_collected: 'الأكياس المجمّعة', hospital_name: 'المستشفى', urgency: 'الاستعجال', deadline: 'الموعد النهائي', contact_phone: 'رقم التواصل', notes: 'ملاحظات', status: 'الحالة', is_verified: 'موثّق' };
 const translations = { open: 'مفتوح', fulfilled: 'مكتمل', cancelled: 'ملغي', expired: 'منتهي', critical: 'عاجل جدًا', within_24h: 'خلال 24 ساعة', scheduled: 'بموعد', blood_request: 'طلب دم', normal: 'منشور' };
+const icons = {
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-4.4 6.5-11 6.5-11Z"/><path d="M9.5 14.2a2.6 2.6 0 0 0 2.5 2.3"/></svg>',
+  fulfilled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.7-4.9"/></svg>',
+  posts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>'
+};
+const statMeta = [
+  { key: 'users', label: 'مستخدم مسجّل', hint: 'إجمالي الحسابات' },
+  { key: 'open', label: 'طلب دم مفتوح', hint: 'بانتظار المتبرعين' },
+  { key: 'fulfilled', label: 'طلب مكتمل', hint: 'تم تأمينها بنجاح' },
+  { key: 'posts', label: 'منشور في المجتمع', hint: 'تفاعل المجتمع' }
+];
 function display(key, value) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
@@ -55,10 +67,22 @@ async function load() {
       const data = await api('/stats');
       if (current !== generation) return;
       $('stats').replaceChildren();
-      for (const [key, label] of [['users', 'مستخدم مسجّل'], ['open', 'طلب دم مفتوح'], ['fulfilled', 'طلب مكتمل'], ['posts', 'منشور في المجتمع']]) {
-        const card = document.createElement('div'); card.className = 'stat'; card.append(cell(label, 'span'), cell(data[key].toLocaleString('ar-EG'), 'strong')); $('stats').append(card);
+      for (const { key, label, hint } of statMeta) {
+        const card = document.createElement('div'); card.className = 'stat stat-' + key;
+        const icon = document.createElement('div'); icon.className = 'stat-icon'; icon.innerHTML = icons[key]; icon.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('div'); body.className = 'stat-body';
+        const labelEl = cell(label, 'span'); labelEl.className = 'stat-label';
+        body.append(labelEl, cell(data[key].toLocaleString('ar-EG'), 'strong'), cell(hint, 'small'));
+        card.append(icon, body); $('stats').append(card);
       }
-      $('updated').textContent = new Date().toLocaleTimeString('ar-EG');
+      const total = data.open + data.fulfilled;
+      const rate = total ? Math.round((data.fulfilled / total) * 100) : 0;
+      $('pulse-rate').textContent = rate.toLocaleString('ar-EG') + '٪';
+      $('pulse-fill').style.width = rate + '%';
+      $('pulse-open').textContent = data.open.toLocaleString('ar-EG');
+      $('pulse-fulfilled').textContent = data.fulfilled.toLocaleString('ar-EG');
+      $('pulse-message').textContent = !total ? 'لا توجد طلبات دم مسجلة حتى الآن.' : rate >= 80 ? 'أداء ممتاز — معظم الطلبات تم تأمينها بنجاح.' : rate >= 50 ? 'أداء جيد — استمر في متابعة الطلبات المفتوحة.' : 'محتاجين دفعة — راجع الطلبات المفتوحة أولًا.';
+      $('updated').textContent = new Date().toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
     } else {
       const params = new URLSearchParams({ search: $('search').value.trim() }); if (cursor) params.set('before', cursor);
       if (view === 'requests') params.set('status', $('request-status').value);
@@ -80,11 +104,11 @@ async function load() {
   finally { if (current === generation) { busy = false; $('refresh').disabled = false; $('previous').disabled = !history.length; $('next').disabled = !nextBefore; } }
 }
 async function openDashboard() {
-  const user = await api('/profile'); $('admin-name').textContent = user.name; $('login').hidden = true; $('dashboard').hidden = false; selectView('overview');
+  const user = await api('/profile'); $('admin-name').textContent = user.name; $('admin-avatar').textContent = (user.name || '♥').trim().charAt(0) || '♥'; $('login').hidden = true; $('dashboard').hidden = false; selectView('overview');
 }
 function selectView(name) {
   view = name; cursor = null; history = []; nextBefore = null; $('search').value = ''; $('page-title').textContent = names[name];
-  document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
+  document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
   $('overview').hidden = name !== 'overview'; $('listing').hidden = name === 'overview';
   $('request-filter').hidden = name !== 'requests';
   $('request-status').value = 'all';
@@ -100,6 +124,7 @@ $('login-form').onsubmit = async (event) => {
 document.querySelectorAll('[data-view]').forEach((button) => { button.onclick = () => selectView(button.dataset.view); });
 $('logout').onclick = logout;
 $('refresh').onclick = () => load();
+$('quick-refresh').onclick = () => load();
 $('request-status').onchange = () => { cursor = null; history = []; nextBefore = null; load(); };
 $('search-form').onsubmit = (event) => { event.preventDefault(); cursor = null; history = []; nextBefore = null; load(); };
 $('next').onclick = () => { if (!busy && nextBefore) { history.push(cursor); cursor = nextBefore; load(); } };

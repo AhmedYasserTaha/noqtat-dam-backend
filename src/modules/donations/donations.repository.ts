@@ -21,7 +21,7 @@ export function createDonationsRepository(q: Query) {
     async create(input: DonationCreate) {
       return (
         await q<DonationRow>(
-          'INSERT INTO donation_cases (title,description,hospital_name,governorate_id,image_url,report_image_url,goal_amount,transfer_label,transfer_number) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+          'INSERT INTO donation_cases (title,description,hospital_name,governorate_id,image_url,report_image_url,goal_amount,transfer_label,transfer_number,transfer_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
           [
             input.title,
             input.description,
@@ -31,7 +31,8 @@ export function createDonationsRepository(q: Query) {
             input.reportImageUrl,
             input.goalAmount,
             input.transferLabel,
-            input.transferNumber
+            input.transferNumber,
+            input.transferType
           ]
         )
       ).rows[0]!;
@@ -43,7 +44,7 @@ export function createDonationsRepository(q: Query) {
           : null;
       return (
         await q<DonationRow>(
-          'UPDATE donation_cases SET title=$2,description=$3,hospital_name=$4,governorate_id=$5,image_url=$6,report_image_url=$7,goal_amount=$8,transfer_label=$9,transfer_number=$10,collected_amount=$11,donors_count=$12,status=$13,completed_at=$14,updated_at=now() WHERE id=$1 RETURNING *',
+          'UPDATE donation_cases SET title=$2,description=$3,hospital_name=$4,governorate_id=$5,image_url=$6,report_image_url=$7,goal_amount=$8,transfer_label=$9,transfer_number=$10,transfer_type=$11,collected_amount=$12,donors_count=$13,status=$14,completed_at=$15,updated_at=now() WHERE id=$1 RETURNING *',
           [
             id,
             input.title,
@@ -55,6 +56,7 @@ export function createDonationsRepository(q: Query) {
             input.goalAmount,
             input.transferLabel,
             input.transferNumber,
+            input.transferType,
             input.collectedAmount,
             input.donorsCount,
             input.status,

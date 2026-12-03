@@ -1083,7 +1083,8 @@ test('migrations are additive and safe to run again on a database that already h
     '004_notification_params.sql',
     '005_content_documents.sql',
     '006_request_districts.sql',
-    '007_donation_cases.sql'
+    '007_donation_cases.sql',
+    '008_donation_transfer_type.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -2165,18 +2166,21 @@ test('donation cases: admin-only management, public list/details, updates and an
     reportImageUrl: 'https://example.com/report.jpg',
     goalAmount: 10000,
     transferLabel: 'حساب المستشفى',
-    transferNumber: '1234567890'
+    transferNumber: '1234567890',
+    transferType: 'vodafone_cash'
   };
   assert.equal((await api.get('/donations')).status, 401);
   assert.equal((await api.post('/admin/api/donations', body, member.token)).status, 403);
   assert.equal((await api.post('/admin/api/donations', { ...body, goalAmount: 0 }, owner.token)).status, 400);
   assert.equal((await api.post('/admin/api/donations', { ...body, imageUrl: 'http://x.com/a.jpg' }, owner.token)).status, 400);
+  assert.equal((await api.post('/admin/api/donations', { ...body, transferType: 'cash' }, owner.token)).status, 400);
   const created = await api.post('/admin/api/donations', body, owner.token);
   assert.equal(created.status, 201);
   const donation = await created.json();
   assert.equal(donation.status, 'active');
   assert.equal(donation.collectedAmount, 0);
   assert.equal(donation.governorateName, 'الدقهلية');
+  assert.equal(donation.transferType, 'vodafone_cash');
   await api.app.locals.settle?.();
   const inbox = await (await api.get('/notifications', undefined, member.token)).json();
   assert.equal(inbox.items.length, 1);

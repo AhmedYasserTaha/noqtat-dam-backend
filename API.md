@@ -204,13 +204,13 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 - `GET /donations?lang=ar|en&limit=` يرجّع `{ items: [...] }`. النشطة الأول، وبعدها المكتملة. أقصى عدد 100.
 - `GET /donations/:id` نفس الحقول + `updates: [{ id, text, createdAt }]`.
 
-حقول الحالة: `id, title, description, hospitalName, governorateId, governorateName, imageUrl, reportImageUrl, goalAmount, collectedAmount, donorsCount, transferLabel, transferNumber, status ('active'|'completed'), completedAt, createdAt`. المبالغ أرقام صحيحة بالجنيه. الصور روابط https.
+حقول الحالة: `id, title, description, hospitalName, governorateId, governorateName, imageUrl, reportImageUrl, goalAmount, collectedAmount, donorsCount, transferType, transferLabel, transferNumber, status ('active'|'completed'), completedAt, createdAt`. المبالغ أرقام صحيحة بالجنيه. الصور روابط https. `transferType` واحد من `bank` (حساب بنكي، القيمة الافتراضية للحالات القديمة) أو `vodafone_cash` أو `instapay`؛ التطبيق بيعرض اسم الوسيلة قبل بيانات التحويل.
 
 مسارات الأدمن (`ADMIN_USER_IDS`) تحت `/admin/api`:
 - `GET /donations`, `GET /donations/:id`
-- `POST /donations` (title, description, hospitalName, goalAmount مطلوبين؛ governorateId, imageUrl, reportImageUrl, transferLabel, transferNumber اختياريين). بيبعت إشعار لكل المستخدمين المفعّلين الإشعارات (لحد 1000).
+- `POST /donations` (title, description, hospitalName, goalAmount مطلوبين؛ governorateId, imageUrl, reportImageUrl, transferType, transferLabel, transferNumber اختياريين). بيبعت إشعار لكل المستخدمين المفعّلين الإشعارات (لحد 1000).
 - `PUT /donations/:id` بكل الحقول + `collectedAmount, donorsCount, status`.
 - `POST /donations/:id/updates` `{ text }`
 - `DELETE /donations/:id`
 
-بعد السحب شغّل `npm run build && npm run migrate` (الـ migration رقم 007).
+بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 008).

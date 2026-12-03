@@ -1,20 +1,139 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>نقطة دم | الإدارة</title><link rel="stylesheet" href="/admin/style.css"></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1220">
+<title>نقطة دم | الإدارة</title>
+<link rel="stylesheet" href="/admin/style.css">
+</head>
 <body>
 <section id="login" class="login-shell">
- <div class="intro"><span class="brand">♥ نقطة دم</span><h1>رؤية أوضح.<br>مساعدة أسرع.</h1><p>مساحة إدارة المجتمع ومتابعة طلبات الدم، في مكان واحد.</p><span class="intro-foot">لوحة إدارة نقطة دم</span></div>
- <form id="login-form" class="login-card"><span class="eyebrow">مرحبًا بعودتك</span><h2>تسجيل دخول الإدارة</h2><p>استخدم حسابك المصرّح له بإدارة التطبيق.</p><label for="phone">رقم الموبايل</label><input id="phone" type="tel" autocomplete="username" required placeholder="01xxxxxxxxx" dir="ltr"><label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required><p id="login-error" class="error" role="alert"></p><button class="primary" id="login-button">دخول لوحة الإدارة</button></form>
+  <div class="intro">
+    <span class="brand brand-light"><span class="brand-mark">♥</span> نقطة دم</span>
+    <h1>رؤية أوضح.<br><span>مساعدة أسرع.</span></h1>
+    <p>مساحة إدارة المجتمع ومتابعة طلبات الدم، في مكان واحد.</p>
+    <ul class="intro-points">
+      <li>إدارة المستخدمين والتحقق من الحسابات</li>
+      <li>متابعة طلبات الدم لحظة بلحظة</li>
+      <li>التحكم في المحتوى والتبرعات بالمال</li>
+    </ul>
+    <span class="intro-foot">لوحة إدارة نقطة دم</span>
+  </div>
+  <form id="login-form" class="login-card">
+    <div class="login-head">
+      <span class="eyebrow">مرحبًا بعودتك</span>
+      <span class="secure-pill">دخول آمن</span>
+    </div>
+    <h2>تسجيل دخول الإدارة</h2>
+    <p>استخدم حسابك المصرّح له بإدارة التطبيق.</p>
+    <label for="phone">رقم الموبايل</label>
+    <input id="phone" type="tel" autocomplete="username" required placeholder="01xxxxxxxxx" dir="ltr">
+    <label for="password">كلمة المرور</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <p id="login-error" class="error" role="alert"></p>
+    <button class="primary" id="login-button">دخول لوحة الإدارة</button>
+    <p class="login-note">الأرقام والحسابات محمية. لو مش مصرّح لك، هتوصل رسالة واضحة.</p>
+  </form>
 </section>
 <div id="dashboard" hidden>
- <aside><a class="brand" href="/admin/">♥ نقطة دم</a><p class="aside-label">إدارة التطبيق</p><nav aria-label="القائمة الرئيسية"><button data-view="overview" class="active">نظرة عامة</button><button data-view="users">المستخدمون</button><button data-view="requests">طلبات الدم</button><button data-view="posts">منشورات المجتمع</button><a href="/admin/donations.html">التبرعات</a><a href="/admin/content.html">&#1573;&#1583;&#1575;&#1585;&#1577; &#1575;&#1604;&#1606;&#1589;&#1608;&#1589;</a></nav><div class="aside-bottom"><span id="admin-name"></span><button id="logout">تسجيل الخروج</button></div></aside>
- <main><header><div><span class="eyebrow">لوحة الإدارة</span><h1 id="page-title">نظرة عامة</h1></div><button id="refresh" class="secondary">تحديث البيانات</button></header>
- <p id="notice" role="status"></p>
- <div id="request-filter" hidden><label for="request-status">حالة الطلب </label><select id="request-status"><option value="all">كل الطلبات</option><option value="open">المفتوحة</option><option value="fulfilled">المكتملة</option><option value="cancelled">الملغية</option><option value="expired">المنتهية</option></select></div>
- <section id="overview"><div class="welcome"><div><h2>نبض المجتمع، في لمحة</h2><p>تابع الحسابات وطلبات الدم ونشاط المجتمع من هنا.</p></div><span class="heart" aria-hidden="true">♥</span></div><div id="stats" class="stats"></div><div class="guide"><h2>ابدأ من هنا</h2><p>اختار قسم من القائمة لعرض البيانات والبحث فيها. اضغط «تفاصيل» لقراءة بيانات السجل كاملة.</p><p class="muted">الأرقام بتعرض بيانات التطبيق الحالية. آخر تحديث: <span id="updated">—</span></p></div></section>
- <section id="listing" hidden><div class="list-toolbar"><form id="search-form"><label for="search" class="sr-only">بحث</label><input id="search" placeholder="بحث بالاسم أو رقم الموبايل"><button class="primary">بحث</button></form><span class="muted">الأحدث أولًا</span></div><div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div><div class="pager"><button id="previous" class="secondary">السابق</button><span id="page-number"></span><button id="next" class="secondary">التالي</button></div></section>
- </main>
+  <aside>
+    <a class="brand brand-light" href="/admin/"><span class="brand-mark">♥</span> نقطة دم</a>
+    <p class="aside-label">إدارة التطبيق</p>
+    <nav aria-label="القائمة الرئيسية">
+      <button data-view="overview" class="active"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg></span><span>نظرة عامة</span></button>
+      <button data-view="users"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>المستخدمون</span></button>
+      <button data-view="requests"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-4.4 6.5-11 6.5-11Z"/><path d="M9.5 14.2a2.6 2.6 0 0 0 2.5 2.3"/></svg></span><span>طلبات الدم</span></button>
+      <button data-view="posts"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></span><span>منشورات المجتمع</span></button>
+      <a href="/admin/donations.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.7-1.7 3-3.5 3-5.5A4.5 4.5 0 0 0 17.5 4c-1.5 0-2.9.8-3.5 2-.6-1.2-2-2-3.5-2A4.5 4.5 0 0 0 6 8.5c0 2 1.3 3.8 3 5.5"/><path d="M12 10v11"/><path d="M8 15h8"/></svg></span><span>التبرعات</span></a>
+      <a href="/admin/content.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
+    </nav>
+    <div class="aside-bottom">
+      <div class="admin-chip"><span class="avatar" id="admin-avatar">♥</span><span class="admin-meta"><small>مسجّل الدخول</small><strong id="admin-name"></strong></span></div>
+      <button id="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="btn-label">تسجيل الخروج</span></button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <div><span class="eyebrow">لوحة الإدارة</span><h1 id="page-title">نظرة عامة</h1></div>
+      <button id="refresh" class="secondary"><svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg><span class="btn-label">تحديث البيانات</span></button>
+    </header>
+    <p id="notice" role="status"></p>
+    <div id="request-filter" hidden><label for="request-status">حالة الطلب</label><select id="request-status"><option value="all">كل الطلبات</option><option value="open">المفتوحة</option><option value="fulfilled">المكتملة</option><option value="cancelled">الملغية</option><option value="expired">المنتهية</option></select></div>
+    <section id="overview">
+      <div class="welcome">
+        <div class="welcome-copy">
+          <span class="live-pill"><i></i> مباشر الآن</span>
+          <h2>نبض المجتمع، في لمحة</h2>
+          <p>تابع الحسابات وطلبات الدم ونشاط المجتمع من مكان واحد.</p>
+          <div class="welcome-actions">
+            <button class="hero-primary" data-view="requests">استعرض الطلبات</button>
+            <button class="hero-ghost" data-view="users">إدارة المستخدمين</button>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <div class="hero-ring"><span class="heart" aria-hidden="true">♥</span></div>
+          <span class="hero-updated">آخر تحديث <strong id="updated">—</strong></span>
+        </div>
+      </div>
+      <div id="stats" class="stats"></div>
+      <div class="overview-grid">
+        <section class="panel pulse-card">
+          <div class="panel-head">
+            <div><span class="eyebrow">مؤشر الأداء</span><h2>نبض طلبات الدم</h2></div>
+            <span id="pulse-rate" class="pulse-rate">—</span>
+          </div>
+          <p class="panel-note">نسبة الطلبات المكتملة من إجمالي الطلبات.</p>
+          <div class="pulse-bar" role="img" aria-label="نسبة الطلبات المكتملة"><span id="pulse-fill"></span></div>
+          <div class="pulse-legend">
+            <span><i class="dot dot-open"></i> مفتوحة <b id="pulse-open">—</b></span>
+            <span><i class="dot dot-fulfilled"></i> مكتملة <b id="pulse-fulfilled">—</b></span>
+          </div>
+          <div class="pulse-insight"><span aria-hidden="true">✦</span><p id="pulse-message">—</p></div>
+        </section>
+        <section class="panel quick-card">
+          <div class="panel-head"><div><span class="eyebrow">اختصارات</span><h2>وصول سريع</h2></div></div>
+          <div class="quick-grid">
+            <button data-view="users"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>المستخدمون</span></button>
+            <button data-view="requests"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-4.4 6.5-11 6.5-11Z"/><path d="M9.5 14.2a2.6 2.6 0 0 0 2.5 2.3"/></svg></span><span>طلبات الدم</span></button>
+            <button data-view="posts"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></span><span>المنشورات</span></button>
+            <a href="/admin/donations.html"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.7-1.7 3-3.5 3-5.5A4.5 4.5 0 0 0 17.5 4c-1.5 0-2.9.8-3.5 2-.6-1.2-2-2-3.5-2A4.5 4.5 0 0 0 6 8.5c0 2 1.3 3.8 3 5.5"/><path d="M12 10v11"/><path d="M8 15h8"/></svg></span><span>التبرعات</span></a>
+            <a href="/admin/content.html"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
+            <button id="quick-refresh" type="button"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span><span>تحديث البيانات</span></button>
+          </div>
+        </section>
+      </div>
+      <section class="guide">
+        <div class="guide-copy">
+          <span class="eyebrow">دليل سريع</span>
+          <h2>ابدأ من هنا</h2>
+          <p>اختار قسم من القائمة لعرض البيانات والبحث فيها. اضغط «تفاصيل» لقراءة بيانات السجل كاملة.</p>
+        </div>
+        <div class="guide-steps">
+          <span><b>1</b> اختار القسم</span>
+          <span><b>2</b> ابحث وفلتر</span>
+          <span><b>3</b> افتح التفاصيل</span>
+        </div>
+      </section>
+    </section>
+    <section id="listing" hidden>
+      <div class="list-toolbar">
+        <form id="search-form">
+          <span class="search-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></span>
+          <label for="search" class="sr-only">بحث</label>
+          <input id="search" placeholder="بحث بالاسم أو رقم الموبايل">
+          <button class="primary">بحث</button>
+        </form>
+        <span class="toolbar-hint">الأحدث أولًا</span>
+      </div>
+      <div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
+      <div class="pager"><button id="previous" class="secondary">السابق</button><span id="page-number"></span><button id="next" class="secondary">التالي</button></div>
+    </section>
+  </main>
 </div>
-<dialog id="details"><div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div><dl id="details-content"></dl></dialog>
+<dialog id="details">
+  <div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div>
+  <dl id="details-content"></dl>
+</dialog>
 <script src="/admin/app.js"></script>
 </body></html>

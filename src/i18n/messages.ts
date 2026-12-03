@@ -102,6 +102,7 @@ const CATALOG: Record<string, Message> = {
   'invalid collectedAmount': { code: 'invalid_collected_amount', ar: 'المبلغ المتجمع مش صالح', en: 'Invalid collected amount' },
   'invalid donorsCount': { code: 'invalid_donors_count', ar: 'عدد المتبرعين مش صالح', en: 'Invalid donors count' },
   'invalid transfer details': { code: 'invalid_transfer_details', ar: 'بيانات التحويل مش صالحة', en: 'Invalid transfer details' },
+  'invalid transferType': { code: 'invalid_transfer_type', ar: 'نوع الحساب مش صالح', en: 'Invalid transfer type' },
   'invalid update text': { code: 'invalid_update_text', ar: 'نص التحديث مش صالح', en: 'Invalid update text' },
   'invalid id': { code: 'invalid_id', ar: 'المعرّف مش صالح', en: 'Invalid id' },
   'route not found': { code: 'route_not_found', ar: 'العنوان ده مش موجود', en: 'Route not found' }

@@ -31,6 +31,7 @@ export function createDonationsService({ repository, announce }: DonationsDeps) 
     donorsCount: row.donors_count,
     transferLabel: row.transfer_label,
     transferNumber: row.transfer_number,
+    transferType: row.transfer_type,
     status: row.status,
     completedAt: iso(row.completed_at),
     createdAt: iso(row.created_at)

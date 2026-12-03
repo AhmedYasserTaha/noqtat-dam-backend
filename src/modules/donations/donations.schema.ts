@@ -41,7 +41,13 @@ const base = {
   reportImageUrl: url,
   goalAmount: amount('invalid goalAmount').refine((v) => v > 0, 'invalid goalAmount'),
   transferLabel: optionalText(120, 'invalid transfer details'),
-  transferNumber: optionalText(80, 'invalid transfer details')
+  transferNumber: optionalText(80, 'invalid transfer details'),
+  transferType: z
+    .enum(['bank', 'vodafone_cash', 'instapay'], {
+      error: 'invalid transferType'
+    })
+    .optional()
+    .default('bank')
 };
 export const donationCreateSchema = z.object(base);
 export const donationUpdateSchema = z.object({
