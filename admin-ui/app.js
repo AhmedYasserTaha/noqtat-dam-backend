@@ -6,10 +6,14 @@ let history = [];
 let nextBefore = null;
 let generation = 0;
 let busy = false;
+let requestGovFilter = null;
+let allGovs = [];
+let currentDists = [];
+let currentHosps = [];
+let locTab = 'hospitals';
 let selectedGovId = null;
 let selectedDistId = null;
 let selectedGovName = '';
-let selectedDistName = '';
 let editingGovId = null;
 let editingDistId = null;
 let editingHospId = null;
@@ -108,7 +112,10 @@ async function load() {
       await loadLocations(current);
     } else {
       const params = new URLSearchParams({ search: $('search').value.trim() }); if (cursor) params.set('before', cursor);
-      if (view === 'requests') params.set('status', $('request-status').value);
+      if (view === 'requests') {
+        params.set('status', $('request-status').value);
+        if (requestGovFilter) params.set('governorateId', requestGovFilter);
+      }
       const data = await api('/' + view + '?' + params);
       if (current !== generation) return;
       nextBefore = data.nextBefore;
@@ -127,17 +134,21 @@ async function load() {
   finally { if (current === generation) { busy = false; $('refresh').disabled = false; $('previous').disabled = !history.length; $('next').disabled = !nextBefore; } }
 }
 async function openDashboard() {
-  const user = await api('/profile'); $('admin-name').textContent = user.name; $('admin-avatar').textContent = (user.name || '♥').trim().charAt(0) || '♥'; $('login').hidden = true; $('dashboard').hidden = false; selectView('overview');
+  const user = await api('/profile'); $('admin-name').textContent = user.name; $('admin-avatar').textContent = (user.name || '♥').trim().charAt(0) || '♥'; $('login').hidden = true; $('dashboard').hidden = false;
+  const hashView = (location.hash || '').replace(/^#/, '');
+  selectView(names[hashView] ? hashView : 'overview');
 }
-function selectView(name) {
-  view = name; cursor = null; history = []; nextBefore = null; $('search').value = ''; $('page-title').textContent = names[name];
+function selectView(name, opts = {}) {
+  view = name; cursor = null; history = []; nextBefore = null; $('search').value = '';
+  requestGovFilter = name === 'requests' ? (opts.governorateId || null) : null;
+  $('page-title').textContent = opts.title || names[name];
   document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
   $('overview').hidden = name !== 'overview';
   $('app-config').hidden = name !== 'app-config';
   $('locations').hidden = name !== 'locations';
   $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'locations';
   $('request-filter').hidden = name !== 'requests';
-  $('request-status').value = 'all';
+  $('request-status').value = opts.status || 'all';
   $('search').placeholder = name === 'users' ? 'بحث بالاسم أو رقم الموبايل' : name === 'requests' ? 'بحث بالمستشفى أو اسم صاحب الطلب' : 'بحث بالمحتوى أو اسم الكاتب';
   load();
 }
@@ -161,182 +172,296 @@ function setLocStatus(text, isErr = false) {
   el.textContent = text;
   el.className = text ? (isErr ? 'err' : 'ok') : '';
 }
-function resetGovForm() {
-  editingGovId = null;
-  $('gov-id').value = '';
-  $('gov-id').disabled = false;
-  $('gov-ar').value = '';
-  $('gov-en').value = '';
-  $('gov-save').textContent = 'إضافة محافظة';
-  $('gov-cancel').hidden = true;
+function openGovDialog(gov) {
+  editingGovId = gov ? gov.id : null;
+  $('gov-dialog-title').textContent = gov ? 'تعديل محافظة' : 'إضافة محافظة جديدة';
+  $('gov-id').value = gov ? gov.id : '';
+  $('gov-id').disabled = Boolean(gov);
+  $('gov-ar').value = gov ? gov.ar : '';
+  $('gov-en').value = gov ? gov.en : '';
+  $('gov-dialog').showModal();
 }
-function resetDistForm() {
-  editingDistId = null;
-  $('dist-id').value = '';
-  $('dist-id').disabled = false;
-  $('dist-ar').value = '';
-  $('dist-en').value = '';
-  $('dist-save').textContent = 'إضافة مركز';
-  $('dist-cancel').hidden = true;
+function openDistDialog(dist) {
+  if (!selectedGovId) { setLocStatus('اختر محافظة أولًا.', true); return; }
+  editingDistId = dist ? dist.id : null;
+  $('dist-dialog-title').textContent = dist ? 'تعديل مركز' : 'إضافة مركز في ' + selectedGovName;
+  $('dist-id').value = dist ? dist.id : '';
+  $('dist-id').disabled = Boolean(dist);
+  $('dist-ar').value = dist ? dist.ar : '';
+  $('dist-en').value = dist ? dist.en : '';
+  $('dist-dialog').showModal();
 }
-function resetHospForm() {
-  editingHospId = null;
-  $('hosp-name-ar').value = '';
-  $('hosp-name-en').value = '';
-  $('hosp-lat').value = '';
-  $('hosp-lng').value = '';
-  $('hosp-save').textContent = 'إضافة مستشفى';
-  $('hosp-cancel').hidden = true;
+function openHospDialog(hosp) {
+  if (!selectedGovId) { setLocStatus('اختر محافظة أولًا.', true); return; }
+  editingHospId = hosp ? hosp.id : null;
+  if (hosp && hosp.districtId) selectedDistId = hosp.districtId;
+  $('hosp-dialog-title').textContent = hosp ? 'تعديل مستشفى' : 'إضافة مستشفى في ' + selectedGovName;
+  $('hosp-name-ar').value = hosp ? (hosp.nameAr || hosp.name || '') : '';
+  $('hosp-name-en').value = hosp ? (hosp.nameEn || '') : '';
+  $('hosp-lat').value = hosp ? hosp.latitude : '';
+  $('hosp-lng').value = hosp ? hosp.longitude : '';
+  $('hosp-dialog').showModal();
 }
-async function loadHospitals() {
-  const title = selectedDistName
-    ? 'مستشفيات: ' + selectedGovName + ' — ' + selectedDistName
-    : selectedGovName
-      ? 'مستشفيات: ' + selectedGovName
-      : 'مستشفيات المركز المختار';
-  $('hosp-title').textContent = title;
-  resetHospForm();
-  const tbody = $('hosp-body');
+function setLocTab(tab) {
+  locTab = tab;
+  $('tab-hospitals').classList.toggle('active', tab === 'hospitals');
+  $('tab-districts').classList.toggle('active', tab === 'districts');
+  $('loc-hospitals-pane').hidden = tab !== 'hospitals';
+  $('loc-districts-pane').hidden = tab !== 'districts';
+}
+function renderGovCards() {
+  const q = $('gov-search').value.trim().toLowerCase();
+  const grid = $('gov-cards');
+  grid.replaceChildren();
+  const filtered = allGovs.filter((g) => !q || g.ar.toLowerCase().includes(q) || g.en.toLowerCase().includes(q) || g.id.toLowerCase().includes(q));
+  $('loc-gov-count').textContent = filtered.length.toLocaleString('ar-EG');
+  for (const g of filtered) {
+    const card = document.createElement('div'); card.className = 'gov-card';
+    card.onclick = () => openGovDetail(g);
+
+    const top = document.createElement('div'); top.className = 'gov-card-top';
+    const titleWrap = document.createElement('div'); titleWrap.className = 'gov-card-title';
+    const pin = document.createElement('div'); pin.className = 'gov-pin';
+    pin.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+    const nameBox = document.createElement('div'); nameBox.className = 'gov-card-name';
+    nameBox.append(cell(g.ar, 'strong'), cell(g.en, 'small'));
+    titleWrap.append(pin, nameBox);
+    const code = cell(g.id, 'span'); code.className = 'loc-code';
+    top.append(titleWrap, code);
+
+    const stats = document.createElement('div'); stats.className = 'gov-mini-stats';
+    const mkStat = (val, label, hot = false) => {
+      const box = document.createElement('div');
+      box.className = 'gov-mini-stat' + (hot ? ' hot' : '');
+      box.append(cell(Number(val || 0).toLocaleString('ar-EG'), 'strong'), cell(label, 'span'));
+      return box;
+    };
+    const openBox = mkStat(g.openRequestsCount, 'طلب مفتوح', (g.openRequestsCount || 0) > 0);
+    if ((g.openRequestsCount || 0) > 0) {
+      openBox.title = 'عرض تفاصيل الطلب المفتوح';
+      openBox.onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          const data = await api('/requests?status=open&governorateId=' + encodeURIComponent(g.id));
+          if (data.items && data.items.length === 1) {
+            showDetails(data.items[0]);
+          } else {
+            selectView('requests', { status: 'open', governorateId: g.id, title: 'طلبات مفتوحة — ' + g.ar });
+          }
+        } catch (err) { setLocStatus(err.message, true); }
+      };
+    }
+    stats.append(
+      mkStat(g.districtsCount, 'مركز'),
+      mkStat(g.hospitalsCount, 'مستشفى'),
+      openBox
+    );
+
+    const foot = document.createElement('div'); foot.className = 'gov-card-foot';
+    const openHint = document.createElement('span'); openHint.className = 'gov-open-hint';
+    openHint.append(cell('عرض التفاصيل', 'span'), cell('←', 'span'));
+    const actions = document.createElement('div'); actions.className = 'loc-item-actions';
+    const editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'loc-icon-btn'; editBtn.textContent = 'تعديل';
+    editBtn.onclick = (e) => { e.stopPropagation(); openGovDialog(g); };
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'loc-icon-btn danger'; delBtn.textContent = 'حذف';
+    delBtn.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm('حذف المحافظة «' + g.ar + '» وكل مراكزها؟')) return;
+      try {
+        await api('/locations/governorates/' + encodeURIComponent(g.id), null, 'DELETE');
+        setLocStatus('تم حذف المحافظة.');
+        await loadLocations();
+      } catch (err) { setLocStatus(err.message, true); }
+    };
+    actions.append(editBtn, delBtn);
+    foot.append(openHint, actions);
+
+    card.append(top, stats, foot);
+    grid.append(card);
+  }
+  if (!filtered.length) {
+    const empty = cell('لا توجد محافظات مطابقة.', 'div'); empty.className = 'loc-empty';
+    grid.append(empty);
+  }
+}
+function renderHospitalsTable() {
+  const q = $('hosp-search').value.trim().toLowerCase();
+  const distFilter = $('hosp-dist-filter').value;
+  selectedDistId = distFilter || null;
+  const tbody = $('hosp-table-body');
   tbody.replaceChildren();
-  if (!selectedGovId) return;
-  const params = new URLSearchParams({ governorateId: selectedGovId });
-  if (selectedDistId) params.set('districtId', selectedDistId);
-  const data = await api('/hospitals?' + params);
-  for (const h of data.items) {
+  const distById = new Map(currentDists.map((d) => [d.id, d.ar]));
+  const filtered = currentHosps.filter((h) => {
+    if (distFilter && h.districtId !== distFilter) return false;
+    if (!q) return true;
+    return (h.nameAr || h.name || '').toLowerCase().includes(q) || (h.nameEn || '').toLowerCase().includes(q);
+  });
+  $('tab-hosp-badge').textContent = currentHosps.length.toLocaleString('ar-EG');
+  for (const h of filtered) {
     const tr = document.createElement('tr');
-    const coords = cell(h.latitude + ', ' + h.longitude); coords.dir = 'ltr';
+    const nameTd = document.createElement('td');
+    nameTd.append(cell(h.nameAr || h.name, 'strong'));
+    if (h.nameEn) { const br = document.createElement('br'); const sm = cell(h.nameEn, 'small'); sm.dir = 'ltr'; nameTd.append(br, sm); }
+    const distTd = cell(h.districtId ? (distById.get(h.districtId) || h.districtId) : '—');
+    const mapTd = document.createElement('td');
+    const mapLink = document.createElement('a');
+    mapLink.className = 'hosp-map-link';
+    mapLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(h.latitude + ',' + h.longitude);
+    mapLink.target = '_blank'; mapLink.rel = 'noopener noreferrer';
+    mapLink.textContent = 'خريطة ↗';
+    mapTd.append(mapLink);
+    const stTd = document.createElement('td');
     const badge = cell(h.isActive ? 'نشط' : 'موقوف', 'span');
     badge.className = 'badge ' + (h.isActive ? 'badge-open' : 'badge-cancelled');
-    const stTd = document.createElement('td'); stTd.append(badge);
+    stTd.append(badge);
     const actTd = document.createElement('td');
-    const wrap = document.createElement('div'); wrap.className = 'row-actions';
-    const editBtn = document.createElement('button'); editBtn.className = 'secondary'; editBtn.textContent = 'تعديل';
-    editBtn.onclick = () => {
-      editingHospId = h.id;
-      $('hosp-name-ar').value = h.nameAr || h.name || '';
-      $('hosp-name-en').value = h.nameEn || '';
-      $('hosp-lat').value = h.latitude;
-      $('hosp-lng').value = h.longitude;
-      $('hosp-save').textContent = 'حفظ التعديل';
-      $('hosp-cancel').hidden = false;
-    };
-    const delBtn = document.createElement('button'); delBtn.className = 'secondary danger-btn'; delBtn.textContent = 'حذف';
+    const actions = document.createElement('div'); actions.className = 'loc-item-actions';
+    const editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'loc-icon-btn'; editBtn.textContent = 'تعديل';
+    editBtn.onclick = () => openHospDialog(h);
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'loc-icon-btn danger'; delBtn.textContent = 'حذف';
     delBtn.onclick = async () => {
       if (!confirm('حذف المستشفى «' + (h.nameAr || h.name) + '»؟')) return;
       try {
         await api('/hospitals/' + h.id, null, 'DELETE');
         setLocStatus('تم حذف المستشفى.');
-        await loadHospitals();
+        await reloadGovDetail();
       } catch (err) { setLocStatus(err.message, true); }
     };
-    wrap.append(editBtn, delBtn); actTd.append(wrap);
-    tr.append(cell(h.nameAr || h.name), coords, stTd, actTd);
+    actions.append(editBtn, delBtn); actTd.append(actions);
+    tr.append(nameTd, distTd, mapTd, stTd, actTd);
     tbody.append(tr);
   }
-  if (!data.items.length) {
-    const td = cell('لا توجد مستشفيات مسجلة لهذا المركز حتى الآن.'); td.colSpan = 4;
+  if (!filtered.length) {
+    const td = cell('لا توجد مستشفيات مطابقة. اضغط «+ إضافة مستشفى» لإضافة مستشفى جديد.'); td.colSpan = 5; td.className = 'loc-empty';
     const tr = document.createElement('tr'); tr.append(td); tbody.append(tr);
   }
 }
-async function loadDistricts(govId, govName) {
-  selectedGovId = govId;
-  selectedGovName = govName || '';
-  $('dist-title').textContent = govName ? 'مراكز: ' + govName : 'المراكز والمدن';
-  resetDistForm();
-  const tbody = $('dist-body');
-  tbody.replaceChildren();
-  if (!govId) { selectedDistId = null; selectedDistName = ''; await loadHospitals(); return; }
-  const data = await api('/locations/governorates/' + encodeURIComponent(govId) + '/districts');
-  if (!data.items.some((d) => d.id === selectedDistId)) {
-    selectedDistId = data.items[0]?.id || null;
-    selectedDistName = data.items[0]?.ar || '';
-  }
-  for (const d of data.items) {
-    if (d.id === selectedDistId) selectedDistName = d.ar;
-    const tr = document.createElement('tr');
-    if (d.id === selectedDistId) tr.className = 'selected-row';
-    const idTd = cell(d.id); idTd.dir = 'ltr';
-    const enTd = cell(d.en); enTd.dir = 'ltr';
-    const actTd = document.createElement('td');
-    const wrap = document.createElement('div'); wrap.className = 'row-actions';
-    const hospBtn = document.createElement('button'); hospBtn.className = 'secondary'; hospBtn.textContent = 'المستشفيات';
-    hospBtn.onclick = async () => { selectedDistId = d.id; selectedDistName = d.ar; await loadDistricts(selectedGovId, selectedGovName); };
-    const editBtn = document.createElement('button'); editBtn.className = 'secondary'; editBtn.textContent = 'تعديل';
-    editBtn.onclick = () => {
-      editingDistId = d.id;
-      $('dist-id').value = d.id; $('dist-id').disabled = true;
-      $('dist-ar').value = d.ar; $('dist-en').value = d.en;
-      $('dist-save').textContent = 'حفظ التعديل'; $('dist-cancel').hidden = false;
+function renderDistCards() {
+  const q = $('dist-search').value.trim().toLowerCase();
+  const grid = $('dist-cards');
+  grid.replaceChildren();
+  const filtered = currentDists.filter((d) => !q || d.ar.toLowerCase().includes(q) || d.en.toLowerCase().includes(q) || d.id.toLowerCase().includes(q));
+  $('tab-dist-badge').textContent = currentDists.length.toLocaleString('ar-EG');
+  for (const d of filtered) {
+    const count = currentHosps.filter((h) => h.districtId === d.id).length;
+    const card = document.createElement('div'); card.className = 'dist-card';
+    card.onclick = () => {
+      $('hosp-dist-filter').value = d.id;
+      setLocTab('hospitals');
+      renderHospitalsTable();
     };
-    const delBtn = document.createElement('button'); delBtn.className = 'secondary danger-btn'; delBtn.textContent = 'حذف';
-    delBtn.onclick = async () => {
+    const top = document.createElement('div'); top.className = 'dist-card-top';
+    const namesBox = document.createElement('div');
+    namesBox.append(cell(d.ar, 'strong'), cell(d.en, 'small'));
+    const code = cell(d.id, 'span'); code.className = 'loc-code';
+    top.append(namesBox, code);
+
+    const foot = document.createElement('div'); foot.className = 'dist-card-foot';
+    const hBadge = cell(count + ' مستشفى', 'span'); hBadge.className = count ? 'loc-count-pill' : 'loc-code';
+    const actions = document.createElement('div'); actions.className = 'loc-item-actions';
+    const editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'loc-icon-btn'; editBtn.textContent = 'تعديل';
+    editBtn.onclick = (e) => { e.stopPropagation(); openDistDialog(d); };
+    const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'loc-icon-btn danger'; delBtn.textContent = 'حذف';
+    delBtn.onclick = async (e) => {
+      e.stopPropagation();
       if (!confirm('حذف المركز «' + d.ar + '»؟')) return;
-      try { await api('/locations/districts/' + encodeURIComponent(d.id), null, 'DELETE'); setLocStatus('تم حذف المركز.'); await loadDistricts(selectedGovId, govName); }
-      catch (err) { setLocStatus(err.message, true); }
+      try {
+        await api('/locations/districts/' + encodeURIComponent(d.id), null, 'DELETE');
+        setLocStatus('تم حذف المركز.');
+        await reloadGovDetail();
+      } catch (err) { setLocStatus(err.message, true); }
     };
-    wrap.append(hospBtn, editBtn, delBtn); actTd.append(wrap);
-    tr.append(idTd, cell(d.ar), enTd, actTd);
-    tbody.append(tr);
+    actions.append(editBtn, delBtn);
+    foot.append(hBadge, actions);
+    card.append(top, foot);
+    grid.append(card);
   }
-  if (!data.items.length) {
-    const td = cell('لا توجد مراكز لهذه المحافظة.'); td.colSpan = 4;
-    const tr = document.createElement('tr'); tr.append(td); tbody.append(tr);
+  if (!filtered.length) {
+    const empty = cell('لا توجد مراكز مطابقة.', 'div'); empty.className = 'loc-empty';
+    grid.append(empty);
   }
-  await loadHospitals();
+}
+async function reloadGovDetail() {
+  if (!selectedGovId) return;
+  const [dData, hData] = await Promise.all([
+    api('/locations/governorates/' + encodeURIComponent(selectedGovId) + '/districts'),
+    api('/hospitals?governorateId=' + encodeURIComponent(selectedGovId))
+  ]);
+  currentDists = dData.items || [];
+  currentHosps = hData.items || [];
+  const prevFilter = $('hosp-dist-filter').value;
+  const sel = $('hosp-dist-filter');
+  sel.replaceChildren();
+  const allOpt = document.createElement('option'); allOpt.value = ''; allOpt.textContent = 'كل المراكز (' + currentDists.length + ')';
+  sel.append(allOpt);
+  for (const d of currentDists) {
+    const opt = document.createElement('option'); opt.value = d.id; opt.textContent = d.ar;
+    sel.append(opt);
+  }
+  if (prevFilter && currentDists.some((d) => d.id === prevFilter)) sel.value = prevFilter;
+  renderHospitalsTable();
+  renderDistCards();
+}
+async function openGovDetail(gov) {
+  selectedGovId = gov.id;
+  selectedGovName = gov.ar;
+  selectedDistId = null;
+  $('loc-detail-name').textContent = gov.ar;
+  $('loc-detail-code').textContent = gov.id;
+  $('hosp-search').value = '';
+  $('dist-search').value = '';
+  $('hosp-dist-filter').value = '';
+  $('loc-govs-view').hidden = true;
+  $('loc-detail-view').hidden = false;
+  setLocTab('hospitals');
+  await reloadGovDetail();
 }
 async function loadLocations(current) {
   const data = await api('/locations/governorates');
   if (current !== undefined && current !== generation) return;
-  const tbody = $('gov-body');
-  tbody.replaceChildren();
-  if (!selectedGovId && data.items.length) selectedGovId = data.items[0].id;
-  let selectedGov = null;
-  for (const g of data.items) {
-    if (g.id === selectedGovId) selectedGov = g;
-    const tr = document.createElement('tr');
-    if (g.id === selectedGovId) tr.className = 'selected-row';
-    const idTd = cell(g.id); idTd.dir = 'ltr';
-    const enTd = cell(g.en); enTd.dir = 'ltr';
-    const actTd = document.createElement('td');
-    const wrap = document.createElement('div'); wrap.className = 'row-actions';
-    const distBtn = document.createElement('button'); distBtn.className = 'secondary'; distBtn.textContent = 'المراكز';
-    distBtn.onclick = async () => { selectedGovId = g.id; await loadLocations(); };
-    const editBtn = document.createElement('button'); editBtn.className = 'secondary'; editBtn.textContent = 'تعديل';
-    editBtn.onclick = () => {
-      editingGovId = g.id;
-      $('gov-id').value = g.id; $('gov-id').disabled = true;
-      $('gov-ar').value = g.ar; $('gov-en').value = g.en;
-      $('gov-save').textContent = 'حفظ التعديل'; $('gov-cancel').hidden = false;
-    };
-    const delBtn = document.createElement('button'); delBtn.className = 'secondary danger-btn'; delBtn.textContent = 'حذف';
-    delBtn.onclick = async () => {
-      if (!confirm('حذف المحافظة «' + g.ar + '» وكل مراكزها؟')) return;
-      try {
-        await api('/locations/governorates/' + encodeURIComponent(g.id), null, 'DELETE');
-        if (selectedGovId === g.id) selectedGovId = null;
-        setLocStatus('تم حذف المحافظة.');
-        await loadLocations();
-      } catch (err) { setLocStatus(err.message, true); }
-    };
-    wrap.append(distBtn, editBtn, delBtn); actTd.append(wrap);
-    tr.append(idTd, cell(g.ar), enTd, actTd);
-    tbody.append(tr);
+  allGovs = data.items || [];
+  if (selectedGovId && allGovs.some((g) => g.id === selectedGovId)) {
+    const g = allGovs.find((x) => x.id === selectedGovId);
+    $('loc-detail-name').textContent = g.ar;
+    $('loc-govs-view').hidden = true;
+    $('loc-detail-view').hidden = false;
+    await reloadGovDetail();
+  } else {
+    selectedGovId = null;
+    $('loc-govs-view').hidden = false;
+    $('loc-detail-view').hidden = true;
+    renderGovCards();
   }
-  await loadDistricts(selectedGov?.id || null, selectedGov?.ar || '');
 }
-$('gov-cancel').onclick = resetGovForm;
-$('dist-cancel').onclick = resetDistForm;
-$('hosp-cancel').onclick = resetHospForm;
+$('loc-back').onclick = () => {
+  selectedGovId = null;
+  selectedDistId = null;
+  $('loc-detail-view').hidden = true;
+  $('loc-govs-view').hidden = false;
+  renderGovCards();
+};
+$('tab-hospitals').onclick = () => setLocTab('hospitals');
+$('tab-districts').onclick = () => setLocTab('districts');
+$('gov-search').oninput = renderGovCards;
+$('hosp-search').oninput = renderHospitalsTable;
+$('hosp-dist-filter').onchange = renderHospitalsTable;
+$('dist-search').oninput = renderDistCards;
+$('open-gov-modal').onclick = () => openGovDialog(null);
+$('open-dist-modal').onclick = () => openDistDialog(null);
+$('open-hosp-modal').onclick = () => openHospDialog(null);
+$('close-gov-dialog').onclick = () => $('gov-dialog').close();
+$('close-dist-dialog').onclick = () => $('dist-dialog').close();
+$('close-hosp-dialog').onclick = () => $('hosp-dialog').close();
 $('hosp-form').onsubmit = async (event) => {
   event.preventDefault();
-  if (!selectedGovId) { setLocStatus('اختر محافظة ومركز أولًا.', true); return; }
+  if (!selectedGovId) { setLocStatus('اختر محافظة أولًا.', true); return; }
   setLocStatus('');
   try {
     const payload = {
       nameAr: $('hosp-name-ar').value.trim(),
       nameEn: $('hosp-name-en').value.trim() || null,
       governorateId: selectedGovId,
-      districtId: selectedDistId || null,
+      districtId: $('hosp-dist-filter').value || selectedDistId || null,
       latitude: Number($('hosp-lat').value),
       longitude: Number($('hosp-lng').value),
       isActive: true,
@@ -349,8 +474,8 @@ $('hosp-form').onsubmit = async (event) => {
       await api('/hospitals', payload, 'POST');
       setLocStatus('تم إضافة المستشفى بنجاح.');
     }
-    resetHospForm();
-    await loadHospitals();
+    $('hosp-dialog').close();
+    await reloadGovDetail();
   } catch (err) { setLocStatus(err.message, true); }
 };
 $('gov-form').onsubmit = async (event) => {
@@ -365,10 +490,9 @@ $('gov-form').onsubmit = async (event) => {
     } else {
       const id = $('gov-id').value.trim();
       await api('/locations/governorates', { id, ar, en }, 'POST');
-      selectedGovId = id;
       setLocStatus('تم إضافة المحافظة بنجاح.');
     }
-    resetGovForm();
+    $('gov-dialog').close();
     await loadLocations();
   } catch (err) { setLocStatus(err.message, true); }
 };
@@ -387,8 +511,8 @@ $('dist-form').onsubmit = async (event) => {
       await api('/locations/districts', { id, governorateId: selectedGovId, ar, en }, 'POST');
       setLocStatus('تم إضافة المركز بنجاح.');
     }
-    resetDistForm();
-    await loadLocations();
+    $('dist-dialog').close();
+    await reloadGovDetail();
   } catch (err) { setLocStatus(err.message, true); }
 };
 $('config-form').onsubmit = async (event) => {

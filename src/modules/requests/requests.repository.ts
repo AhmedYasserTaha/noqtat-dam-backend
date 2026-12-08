@@ -104,7 +104,8 @@ export function createRequestsRepository(q: Query) {
       status: string,
       authors: number[],
       limit = 25,
-      offset?: number
+      offset?: number,
+      governorateId?: string
     ) {
       const params: unknown[] = [];
       let where = '';
@@ -138,6 +139,10 @@ export function createRequestsRepository(q: Query) {
           where += ' AND status = $' + params.length;
         }
       }
+      if (governorateId) {
+        params.push(governorateId);
+        where += ' AND governorate_id = $' + params.length;
+      }
       if (before) {
         params.push(before);
         where += ' AND id < $' + params.length;
@@ -156,7 +161,12 @@ export function createRequestsRepository(q: Query) {
         )
       ).rows;
     },
-    async adminCount(search: string, status: string, authors: number[]) {
+    async adminCount(
+      search: string,
+      status: string,
+      authors: number[],
+      governorateId?: string
+    ) {
       const params: unknown[] = [];
       let where = '';
       if (search) {
@@ -188,6 +198,10 @@ export function createRequestsRepository(q: Query) {
           params.push(status);
           where += ' AND status = $' + params.length;
         }
+      }
+      if (governorateId) {
+        params.push(governorateId);
+        where += ' AND governorate_id = $' + params.length;
       }
       return Number(
         (

@@ -113,7 +113,7 @@ export function mountAdmin(
   if (options?.locations) {
     const loc = options.locations;
     router.get('/locations/governorates', async (_req, res) => {
-      res.json({ items: await loc.listGovernorates() });
+      res.json({ items: await loc.adminListGovernorates() });
     });
     router.post('/locations/governorates', async (req, res) => {
       res

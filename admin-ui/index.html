@@ -197,72 +197,107 @@
     </section>
     <section id="locations" hidden>
       <p id="loc-status" role="status"></p>
-      <div class="loc-grid">
-        <div class="panel">
-          <div class="panel-head">
-            <div><span class="eyebrow">المناطق الجغرافية</span><h2>المحافظات</h2></div>
+      <div id="loc-govs-view">
+        <div class="loc-hero-bar">
+          <div>
+            <span class="eyebrow">التغطية الجغرافية</span>
+            <h2>محافظات مصر <span class="loc-count-pill" id="loc-gov-count">—</span></h2>
           </div>
-          <form id="gov-form" class="loc-form">
-            <input id="gov-id" placeholder="الكود (مثل EG28)" required dir="ltr">
-            <input id="gov-ar" placeholder="الاسم بالعربي" required>
-            <input id="gov-en" placeholder="English Name" required dir="ltr">
-            <div class="loc-form-actions">
-              <button type="submit" class="primary" id="gov-save">إضافة محافظة</button>
-              <button type="button" class="secondary" id="gov-cancel" hidden>إلغاء</button>
-            </div>
-          </form>
-          <div class="table-wrap loc-table">
-            <table>
-              <thead><tr><th>الكود</th><th>عربي</th><th>English</th><th>إجراءات</th></tr></thead>
-              <tbody id="gov-body"></tbody>
-            </table>
+          <div class="loc-hero-actions">
+            <input id="gov-search" class="loc-search" type="search" placeholder="ابحث عن محافظة…">
+            <button type="button" class="primary" id="open-gov-modal">+ إضافة محافظة</button>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-head">
-            <div><span class="eyebrow">تابعة للمحافظة المختارة</span><h2 id="dist-title">المراكز والمدن</h2></div>
-          </div>
-          <form id="dist-form" class="loc-form">
-            <input id="dist-id" placeholder="الكود (مثل EG2801)" required dir="ltr">
-            <input id="dist-ar" placeholder="الاسم بالعربي" required>
-            <input id="dist-en" placeholder="English Name" required dir="ltr">
-            <div class="loc-form-actions">
-              <button type="submit" class="primary" id="dist-save">إضافة مركز</button>
-              <button type="button" class="secondary" id="dist-cancel" hidden>إلغاء</button>
-            </div>
-          </form>
-          <div class="table-wrap loc-table">
-            <table>
-              <thead><tr><th>الكود</th><th>عربي</th><th>English</th><th>إجراءات</th></tr></thead>
-              <tbody id="dist-body"></tbody>
-            </table>
-          </div>
-        </div>
+        <div id="gov-cards" class="gov-cards-grid"></div>
       </div>
-      <div class="panel hosp-panel">
-        <div class="panel-head">
-          <div><span class="eyebrow">دليل المستشفيات</span><h2 id="hosp-title">مستشفيات المركز المختار</h2></div>
-        </div>
-        <form id="hosp-form" class="hosp-form">
-          <input id="hosp-name-ar" placeholder="اسم المستشفى بالعربي" required>
-          <input id="hosp-name-en" placeholder="Hospital Name (optional)" dir="ltr">
-          <input id="hosp-lat" type="number" step="any" placeholder="Latitude (مثل 31.0409)" required dir="ltr">
-          <input id="hosp-lng" type="number" step="any" placeholder="Longitude (مثل 31.3785)" required dir="ltr">
-          <div class="loc-form-actions">
-            <button type="submit" class="primary" id="hosp-save">إضافة مستشفى</button>
-            <button type="button" class="secondary" id="hosp-cancel" hidden>إلغاء</button>
+
+      <div id="loc-detail-view" hidden>
+        <div class="loc-detail-head">
+          <div class="loc-crumb">
+            <button type="button" class="secondary loc-back-btn" id="loc-back"><span>كل المحافظات</span><span aria-hidden="true">←</span></button>
+            <span class="crumb-sep">/</span>
+            <strong id="loc-detail-name"></strong>
+            <span class="loc-code" id="loc-detail-code"></span>
           </div>
-        </form>
-        <div class="table-wrap loc-table">
-          <table>
-            <thead><tr><th>المستشفى</th><th>الإحداثيات</th><th>الحالة</th><th>إجراءات</th></tr></thead>
-            <tbody id="hosp-body"></tbody>
-          </table>
+          <div class="loc-tabs" role="tablist">
+            <button type="button" class="loc-tab active" id="tab-hospitals">المستشفيات <span id="tab-hosp-badge">0</span></button>
+            <button type="button" class="loc-tab" id="tab-districts">المراكز والمدن <span id="tab-dist-badge">0</span></button>
+          </div>
+        </div>
+
+        <div id="loc-hospitals-pane" class="panel loc-pane">
+          <div class="loc-pane-bar">
+            <div class="loc-pane-filters">
+              <input id="hosp-search" class="loc-search" type="search" placeholder="ابحث باسم المستشفى…">
+              <select id="hosp-dist-filter" class="loc-select"></select>
+            </div>
+            <button type="button" class="primary" id="open-hosp-modal">+ إضافة مستشفى</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>اسم المستشفى</th>
+                  <th>المركز / المدينة</th>
+                  <th>الموقع</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="hosp-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="loc-districts-pane" class="panel loc-pane" hidden>
+          <div class="loc-pane-bar">
+            <input id="dist-search" class="loc-search" type="search" placeholder="ابحث عن مركز أو مدينة…">
+            <button type="button" class="primary" id="open-dist-modal">+ إضافة مركز</button>
+          </div>
+          <div id="dist-cards" class="dist-cards-grid"></div>
         </div>
       </div>
     </section>
   </main>
 </div>
+<dialog id="gov-dialog" class="loc-dialog">
+  <div class="dialog-head"><h2 id="gov-dialog-title">إضافة محافظة</h2><button type="button" id="close-gov-dialog" class="secondary">إغلاق</button></div>
+  <form id="gov-form" class="loc-modal-form">
+    <label for="gov-id">كود المحافظة</label>
+    <input id="gov-id" placeholder="مثل EG28" required dir="ltr">
+    <label for="gov-ar">الاسم بالعربي</label>
+    <input id="gov-ar" placeholder="مثال: أسوان" required>
+    <label for="gov-en">English Name</label>
+    <input id="gov-en" placeholder="e.g. Aswan" required dir="ltr">
+    <div class="loc-form-actions"><button type="submit" class="primary" id="gov-save">حفظ</button></div>
+  </form>
+</dialog>
+<dialog id="dist-dialog" class="loc-dialog">
+  <div class="dialog-head"><h2 id="dist-dialog-title">إضافة مركز</h2><button type="button" id="close-dist-dialog" class="secondary">إغلاق</button></div>
+  <form id="dist-form" class="loc-modal-form">
+    <label for="dist-id">كود المركز</label>
+    <input id="dist-id" placeholder="مثل EG2801" required dir="ltr">
+    <label for="dist-ar">الاسم بالعربي</label>
+    <input id="dist-ar" placeholder="مثال: مركز أسوان" required>
+    <label for="dist-en">English Name</label>
+    <input id="dist-en" placeholder="e.g. Aswan Center" required dir="ltr">
+    <div class="loc-form-actions"><button type="submit" class="primary" id="dist-save">حفظ</button></div>
+  </form>
+</dialog>
+<dialog id="hosp-dialog" class="loc-dialog">
+  <div class="dialog-head"><h2 id="hosp-dialog-title">إضافة مستشفى</h2><button type="button" id="close-hosp-dialog" class="secondary">إغلاق</button></div>
+  <form id="hosp-form" class="loc-modal-form">
+    <label for="hosp-name-ar">اسم المستشفى بالعربي</label>
+    <input id="hosp-name-ar" placeholder="مثال: مستشفى المنصورة الجامعي" required>
+    <label for="hosp-name-en">Hospital Name (اختياري)</label>
+    <input id="hosp-name-en" placeholder="Mansoura University Hospital" dir="ltr">
+    <div class="config-grid">
+      <div class="field"><label for="hosp-lat">Latitude</label><input id="hosp-lat" type="number" step="any" placeholder="31.0409" required dir="ltr"></div>
+      <div class="field"><label for="hosp-lng">Longitude</label><input id="hosp-lng" type="number" step="any" placeholder="31.3785" required dir="ltr"></div>
+    </div>
+    <div class="loc-form-actions"><button type="submit" class="primary" id="hosp-save">حفظ</button></div>
+  </form>
+</dialog>
 <dialog id="details">
   <div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div>
   <dl id="details-content"></dl>

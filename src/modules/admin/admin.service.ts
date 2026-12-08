@@ -61,11 +61,24 @@ export function createAdminService(
       const [rows, total] = await Promise.all([
         kind === 'users'
           ? repository.users(input.search, input.before, limit, offset)
-          : repository[kind](input.search, input.before, input.status, limit, offset),
+          : kind === 'requests'
+            ? repository.requests(
+                input.search,
+                input.before,
+                input.status,
+                limit,
+                offset,
+                input.governorateId
+              )
+            : repository.posts(input.search, input.before, input.status, limit, offset),
         kind === 'users'
           ? repository.usersAdminCount(input.search)
           : kind === 'requests'
-            ? repository.requestsAdminCount(input.search, input.status)
+            ? repository.requestsAdminCount(
+                input.search,
+                input.status,
+                input.governorateId
+              )
             : repository.postsAdminCount(input.search, input.status)
       ]);
       const items = rows.slice(0, limit).map((row: LocatedRow) => {

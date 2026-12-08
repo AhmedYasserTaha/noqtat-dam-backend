@@ -23,6 +23,7 @@ export const adminQuerySchema = z.object({
     .optional(),
   page: z.string().regex(/^\d+$/, 'invalid page').optional(),
   limit: z.string().regex(/^\d{1,3}$/, 'invalid limit').optional(),
+  governorateId: z.string().trim().min(1).max(32).optional(),
   status: z
     .enum(['all', 'open', 'fulfilled', 'cancelled', 'expired'], {
       error: 'invalid status'

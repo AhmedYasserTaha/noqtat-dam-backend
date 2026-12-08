@@ -230,10 +230,19 @@ export function createRequestsService(deps: RequestDependencies) {
       before: string | undefined,
       status = 'all',
       limit = 25,
-      offset?: number
+      offset?: number,
+      governorateId?: string
     ) {
       const authors = search ? await users.matchingIds(search) : [];
-      const rows = await r.adminList(search, before, status, authors, limit, offset);
+      const rows = await r.adminList(
+        search,
+        before,
+        status,
+        authors,
+        limit,
+        offset,
+        governorateId
+      );
       const accounts = await users.byIds([
         ...new Set(rows.map((row) => row.author_id))
       ]);
@@ -243,9 +252,13 @@ export function createRequestsService(deps: RequestDependencies) {
           accounts.find((account) => account.id === row.author_id)?.name || ''
       }));
     },
-    async adminCount(search: string, status = 'all') {
+    async adminCount(
+      search: string,
+      status = 'all',
+      governorateId?: string
+    ) {
       const authors = search ? await users.matchingIds(search) : [];
-      return r.adminCount(search, status, authors);
+      return r.adminCount(search, status, authors, governorateId);
     },
     async cleanupUser(userId: number, query: Query) {
       await r.removeDonor(userId, query);

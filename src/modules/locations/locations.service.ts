@@ -116,6 +116,31 @@ export function createLocationsService(q: Query) {
       }
     },
 
+    async adminListGovernorates() {
+      const govs = await this.listGovernorates();
+      const [distRes, hospRes, reqRes] = await Promise.all([
+        q<{ governorate_id: string; n: string }>(
+          'SELECT governorate_id, count(*) AS n FROM districts GROUP BY governorate_id'
+        ).catch(() => ({ rows: [] })),
+        q<{ governorate_id: string; n: string }>(
+          'SELECT governorate_id, count(*) AS n FROM hospitals GROUP BY governorate_id'
+        ).catch(() => ({ rows: [] })),
+        q<{ governorate_id: string; n: string }>(
+          "SELECT governorate_id, count(*) AS n FROM posts WHERE type = 'blood_request' AND status = 'open' AND (deadline IS NULL OR deadline > $1) GROUP BY governorate_id",
+          [new Date()]
+        ).catch(() => ({ rows: [] }))
+      ]);
+      const dMap = new Map(distRes.rows.map((r) => [r.governorate_id, Number(r.n)]));
+      const hMap = new Map(hospRes.rows.map((r) => [r.governorate_id, Number(r.n)]));
+      const rMap = new Map(reqRes.rows.map((r) => [r.governorate_id, Number(r.n)]));
+      return govs.map((g) => ({
+        ...g,
+        districtsCount: dMap.get(g.id) ?? 0,
+        hospitalsCount: hMap.get(g.id) ?? 0,
+        openRequestsCount: rMap.get(g.id) ?? 0
+      }));
+    },
+
     async listDistricts(governorateId: string) {
       await ensureSeeded();
       try {
