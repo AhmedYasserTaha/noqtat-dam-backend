@@ -411,6 +411,7 @@ export function createRequestsRepository(q: Query) {
       input: RequestQuery,
       user: UserRow,
       hidden: number[],
+      authors: number[] = [],
       query = q
     ) {
       const params: unknown[] = [new Date()];
@@ -437,6 +438,31 @@ export function createRequestsRepository(q: Query) {
       }
       if (input.bloodType !== undefined)
         add(' AND p.blood_type = ?', input.bloodType);
+      if (input.urgency !== undefined)
+        add(' AND p.urgency = ?', input.urgency);
+      if (input.search) {
+        params.push('%' + input.search + '%');
+        const slot = '$' + params.length;
+        let clause =
+          'p.hospital_name ILIKE ' +
+          slot +
+          " OR COALESCE(p.notes, '') ILIKE " +
+          slot +
+          ' OR p.blood_type ILIKE ' +
+          slot;
+        if (authors.length) {
+          clause +=
+            ' OR p.author_id IN (' +
+            authors
+              .map((id) => {
+                params.push(id);
+                return '$' + params.length;
+              })
+              .join(',') +
+            ')';
+        }
+        where += ' AND (' + clause + ')';
+      }
       if (input.governorateId !== undefined)
         add(' AND p.governorate_id = ?', input.governorateId);
       if (input.districtId !== undefined)
@@ -457,6 +483,7 @@ export function createRequestsRepository(q: Query) {
       hidden: number[],
       before: RequestRow | null,
       offset?: number,
+      authors: number[] = [],
       query = q
     ) {
       const params: unknown[] = [new Date()];
@@ -483,6 +510,31 @@ export function createRequestsRepository(q: Query) {
       }
       if (input.bloodType !== undefined)
         add(' AND p.blood_type = ?', input.bloodType);
+      if (input.urgency !== undefined)
+        add(' AND p.urgency = ?', input.urgency);
+      if (input.search) {
+        params.push('%' + input.search + '%');
+        const slot = '$' + params.length;
+        let clause =
+          'p.hospital_name ILIKE ' +
+          slot +
+          " OR COALESCE(p.notes, '') ILIKE " +
+          slot +
+          ' OR p.blood_type ILIKE ' +
+          slot;
+        if (authors.length) {
+          clause +=
+            ' OR p.author_id IN (' +
+            authors
+              .map((id) => {
+                params.push(id);
+                return '$' + params.length;
+              })
+              .join(',') +
+            ')';
+        }
+        where += ' AND (' + clause + ')';
+      }
       if (input.governorateId !== undefined)
         add(' AND p.governorate_id = ?', input.governorateId);
       if (input.districtId !== undefined)

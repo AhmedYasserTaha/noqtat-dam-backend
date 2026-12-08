@@ -21,6 +21,17 @@ import {
   appConfigUpdateSchema,
   type AppConfigService
 } from '../app-config/app-config.service';
+import {
+  districtCreateSchema,
+  districtUpdateSchema,
+  governorateCreateSchema,
+  governorateUpdateSchema,
+  type LocationsService
+} from '../locations/locations.service';
+import {
+  hospitalBodySchema,
+  type HospitalsService
+} from '../hospitals/hospitals.service';
 import { NotFoundError } from '../../errors';
 export function mountAdmin(
   app: Express,
@@ -32,6 +43,8 @@ export function mountAdmin(
   uploadDir: string,
   options?: {
     appConfig?: AppConfigService;
+    locations?: LocationsService;
+    hospitals?: HospitalsService;
     deleteUser?: (id: number) => Promise<boolean>;
   }
 ) {
@@ -95,6 +108,82 @@ export function mountAdmin(
     });
     router.put('/app-config', async (req, res) => {
       res.json(await cfg.update(appConfigUpdateSchema.parse(req.body || {})));
+    });
+  }
+  if (options?.locations) {
+    const loc = options.locations;
+    router.get('/locations/governorates', async (_req, res) => {
+      res.json({ items: await loc.listGovernorates() });
+    });
+    router.post('/locations/governorates', async (req, res) => {
+      res
+        .status(201)
+        .json(
+          await loc.createGovernorate(
+            governorateCreateSchema.parse(req.body || {})
+          )
+        );
+    });
+    router.put('/locations/governorates/:id', async (req, res) => {
+      res.json(
+        await loc.updateGovernorate(
+          String(req.params.id),
+          governorateUpdateSchema.parse(req.body || {})
+        )
+      );
+    });
+    router.delete('/locations/governorates/:id', async (req, res) => {
+      res.json(await loc.deleteGovernorate(String(req.params.id)));
+    });
+    router.get('/locations/governorates/:id/districts', async (req, res) => {
+      res.json({ items: await loc.listDistricts(String(req.params.id)) });
+    });
+    router.post('/locations/districts', async (req, res) => {
+      res
+        .status(201)
+        .json(
+          await loc.createDistrict(districtCreateSchema.parse(req.body || {}))
+        );
+    });
+    router.put('/locations/districts/:id', async (req, res) => {
+      res.json(
+        await loc.updateDistrict(
+          String(req.params.id),
+          districtUpdateSchema.parse(req.body || {})
+        )
+      );
+    });
+    router.delete('/locations/districts/:id', async (req, res) => {
+      res.json(await loc.deleteDistrict(String(req.params.id)));
+    });
+  }
+  if (options?.hospitals) {
+    const hosp = options.hospitals;
+    router.get('/hospitals', async (req, res) => {
+      const governorateId =
+        typeof req.query.governorateId === 'string' && req.query.governorateId
+          ? req.query.governorateId
+          : undefined;
+      const districtId =
+        typeof req.query.districtId === 'string' && req.query.districtId
+          ? req.query.districtId
+          : undefined;
+      res.json({ items: await hosp.adminList(governorateId, districtId) });
+    });
+    router.post('/hospitals', async (req, res) => {
+      res
+        .status(201)
+        .json(await hosp.create(hospitalBodySchema.parse(req.body || {})));
+    });
+    router.put('/hospitals/:id', async (req, res) => {
+      const id = donationIdSchema.parse(req.params).id;
+      res.json(
+        await hosp.update(id, hospitalBodySchema.parse(req.body || {}))
+      );
+    });
+    router.delete('/hospitals/:id', async (req, res) => {
+      const id = donationIdSchema.parse(req.params).id;
+      res.json(await hosp.remove(id));
     });
   }
   if (options?.deleteUser) {

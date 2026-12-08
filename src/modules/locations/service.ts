@@ -1,9 +1,34 @@
-// نسخة من بيانات المحافظات والمراكز اللي في التطبيق (assets/data/egypt)
-// Source: Open Admin Data, CC-BY-4.0 (نفس ملف الفرونت).
+// نسخة ابتدائية من بيانات المحافظات والمراكز (تُستورد تلقائيًا لقاعدة البيانات وتُدار من الداش بورد).
 import data from '../../../egypt-locations.json';
 
-const governorateMap = new Map(data.governorates.map((g) => [g.id, g]));
-const districtMap = new Map(data.districts.map((d) => [d.id, d]));
+export interface Governorate {
+  id: string;
+  ar: string;
+  en: string;
+}
+
+export interface District {
+  id: string;
+  governorateId: string;
+  ar: string;
+  en: string;
+}
+
+export const seedGovernorates: Governorate[] = data.governorates;
+export const seedDistricts: District[] = data.districts;
+
+export let governorates: Governorate[] = [...seedGovernorates];
+export let districts: District[] = [...seedDistricts];
+
+let governorateMap = new Map(governorates.map((g) => [g.id, g]));
+let districtMap = new Map(districts.map((d) => [d.id, d]));
+
+export function syncLocations(govs: Governorate[], dists: District[]) {
+  governorates = govs;
+  districts = dists;
+  governorateMap = new Map(govs.map((g) => [g.id, g]));
+  districtMap = new Map(dists.map((d) => [d.id, d]));
+}
 
 function validate(
   governorateId: string | null | undefined,
@@ -30,6 +55,4 @@ function describe(
   };
 }
 
-export const governorates = data.governorates;
-export const districts = data.districts;
 export { validate, describe };

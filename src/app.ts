@@ -42,6 +42,7 @@ import { mountNotifications } from './modules/notifications/notifications.routes
 import { mountAdmin } from './modules/admin/admin.routes';
 import { mountHome } from './modules/home/home.routes';
 import { mountLocations } from './modules/locations/locations.routes';
+import { createLocationsService } from './modules/locations/locations.service';
 import { createFollowupsRepository } from './modules/followups/followups.repository';
 import { createFollowupsService } from './modules/followups/followups.service';
 import { mountContent } from './modules/content/content.routes';
@@ -125,7 +126,9 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     max: options.authRateMax ?? 10
   });
   mountAuth(app, limit, authentication);
-  mountLocations(app);
+  const locationsService = createLocationsService(q);
+  void locationsService.ensureSeeded();
+  mountLocations(app, locationsService);
   const content = createContentService(createContentRepository(q));
   mountContent(app, content);
   const appConfig = createAppConfigService(q);
@@ -162,6 +165,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     uploadDir,
     {
       appConfig,
+      locations: locationsService,
+      hospitals,
       deleteUser: async (id) => {
         const existing = await users.find(id);
         if (!existing) return false;

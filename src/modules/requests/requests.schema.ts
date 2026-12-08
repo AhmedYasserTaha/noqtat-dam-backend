@@ -66,6 +66,14 @@ export const requestQuerySchema = z.object({
     .string()
     .refine((v) => BLOOD_TYPES.includes(v), 'invalid bloodType')
     .optional(),
+  urgency: z
+    .string()
+    .refine((v) => URGENCIES.includes(v), 'invalid urgency')
+    .optional(),
+  search: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined),
+    z.string().max(100, 'invalid query').optional()
+  ),
   governorateId: z.string().optional(),
   districtId: z.string().optional(),
   scope: z.string().optional(),

@@ -620,3 +620,142 @@ test('force update app-config endpoint and admin management + admin delete user'
     await api.close();
   }
 });
+
+test('GET /requests supports search, bloodType, and urgency filters with pagination total', async () => {
+  const api = await start();
+  try {
+    const author = await user(api, '01066661111');
+    const d = await district(api);
+    await api.post(
+      '/requests',
+      {
+        ...body(d),
+        bloodType: 'O+',
+        hospitalName: 'مستشفى المنصورة التخصصي',
+        urgency: 'critical',
+        notes: 'حالة طوارئ'
+      },
+      author.token
+    );
+    await api.post(
+      '/requests',
+      {
+        ...body(d),
+        bloodType: 'A-',
+        hospitalName: 'مستشفى القاهرة الدولي',
+        urgency: 'within_24h',
+        notes: 'عملية جراحية'
+      },
+      author.token
+    );
+
+    const bySearch = await (
+      await api.get(
+        '/requests?search=' + encodeURIComponent('المنصورة'),
+        undefined,
+        author.token
+      )
+    ).json();
+    assert.equal(bySearch.items.length, 1);
+    assert.equal(bySearch.pagination.total, 1);
+    assert.equal(bySearch.items[0].bloodType, 'O+');
+
+    const byBloodAndUrgency = await (
+      await api.get(
+        '/requests?bloodType=' + encodeURIComponent('A-') + '&urgency=within_24h',
+        undefined,
+        author.token
+      )
+    ).json();
+    assert.equal(byBloodAndUrgency.items.length, 1);
+    assert.equal(byBloodAndUrgency.pagination.total, 1);
+    assert.equal(byBloodAndUrgency.items[0].hospitalName, 'مستشفى القاهرة الدولي');
+  } finally {
+    await api.close();
+  }
+});
+
+test('admin can manage governorates and districts from dashboard and public endpoints reflect changes', async () => {
+  const api = await start();
+  try {
+    const login = await (
+      await api.post('/admin/api/login', {
+        username: 'admin',
+        password: '123456'
+      })
+    ).json();
+
+    // Auto-seeded governorates are returned
+    const initial = await (await api.get('/locations/governorates')).json();
+    assert.ok(Array.isArray(initial) && initial.length > 20);
+
+    // Admin creates a new governorate + district
+    const createdGov = await api.post(
+      '/admin/api/locations/governorates',
+      { id: 'EG99', ar: 'محافظة جديدة', en: 'New Governorate' },
+      login.token
+    );
+    assert.equal(createdGov.status, 201);
+
+    const createdDist = await api.post(
+      '/admin/api/locations/districts',
+      { id: 'EG9901', governorateId: 'EG99', ar: 'مركز جديد', en: 'New District' },
+      login.token
+    );
+    assert.equal(createdDist.status, 201);
+
+    // Public endpoints immediately show the new governorate & district
+    const dists = await (
+      await api.get('/locations/governorates/EG99/districts')
+    ).json();
+    assert.equal(dists.length, 1);
+    assert.equal(dists[0].ar, 'مركز جديد');
+
+    // Admin creates a hospital inside EG99 / EG9901 and reads it back
+    const createdHosp = await api.post(
+      '/admin/api/hospitals',
+      {
+        nameAr: 'مستشفى المركز الجديد',
+        governorateId: 'EG99',
+        districtId: 'EG9901',
+        latitude: 31.05,
+        longitude: 31.38
+      },
+      login.token
+    );
+    assert.equal(createdHosp.status, 201);
+    const hosp = await createdHosp.json();
+    const hospList = await (
+      await api.get(
+        '/admin/api/hospitals?governorateId=EG99&districtId=EG9901',
+        undefined,
+        login.token
+      )
+    ).json();
+    assert.equal(hospList.items.length, 1);
+    assert.equal(hospList.items[0].nameAr, 'مستشفى المركز الجديد');
+
+    const baseUrl = (await api.get('/meta/labels')).url.replace(
+      '/meta/labels',
+      ''
+    );
+    const delHosp = await fetch(baseUrl + '/admin/api/hospitals/' + hosp.id, {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer ' + login.token }
+    });
+    assert.equal(delHosp.status, 200);
+
+    // Delete governorate cascades and removes it from public list
+    const delGov = await fetch(baseUrl + '/admin/api/locations/governorates/EG99', {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer ' + login.token }
+    });
+    assert.equal(delGov.status, 200);
+    const afterDel = await (
+      await api.get('/locations/governorates/EG99/districts')
+    ).json();
+    assert.equal(afterDel.length, 0);
+  } finally {
+    await api.close();
+  }
+});

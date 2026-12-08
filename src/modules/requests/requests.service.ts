@@ -292,9 +292,10 @@ export function createRequestsService(deps: RequestDependencies) {
       const page = parsePageNumber(input.page);
       const offset = input.page === undefined ? undefined : pageOffset(page, limit);
       const hidden = await deps.hiddenIds(user.id);
+      const authors = input.search ? await users.matchingIds(input.search) : [];
       const [rows, total] = await Promise.all([
-        r.list(input, user, hidden, before, offset),
-        r.countList(input, user, hidden)
+        r.list(input, user, hidden, before, offset, authors),
+        r.countList(input, user, hidden, authors)
       ]);
       const last = rows.at(-1);
       return {
