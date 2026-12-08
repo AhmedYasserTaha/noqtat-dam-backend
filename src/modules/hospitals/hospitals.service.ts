@@ -23,9 +23,12 @@ export function createHospitalsService(repository: HospitalsRepository) {
       const error = validate(governorateId, districtId ?? null);
       if (error) throw new ValidationError(error);
       const page = wantsPage(input) ? parsePage(input) : undefined;
-      const rows = await repository.list(governorateId, districtId, page);
-      if (!page) return rows.map(hospitalOut);
-      const paged = toPaged(rows, page);
+      if (!page) return (await repository.list(governorateId, districtId)).map(hospitalOut);
+      const [rows, total] = await Promise.all([
+        repository.list(governorateId, districtId, page),
+        repository.count(governorateId, districtId)
+      ]);
+      const paged = toPaged(rows, page, total);
       return { ...paged, items: paged.items.map(hospitalOut) };
     },
     byIds: repository.byIds,

@@ -15,6 +15,7 @@ export const reactionSchema = z.object({
     .nullable()
 });
 export const postsQuerySchema = z.object({
+  page: z.string().regex(/^\d+$/, 'invalid page').optional(),
   before: z.string().regex(/^\d+$/, 'invalid before').optional(),
   limit: z.string().optional()
 });

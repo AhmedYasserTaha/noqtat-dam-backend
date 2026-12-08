@@ -1,9 +1,9 @@
 ﻿{
     "agent":  "kilo",
-    "task":  "Read-only audit (DO NOT EDIT ANY FILES): Compare d:\\js\\damy\\lib\\core\\constants\\api_constants.dart and d:\\js\\damy\\lib\\features\\ data models/datasources against d:\\js\\noqtat-dam-backend\\src\\modules\\ routes, request validation, and response serializers. List EVERY endpoint/field mismatch, missing endpoint, or status-code mismatch. Cite exact file paths.",
+    "task":  "Continue the in-progress pagination standardization in this repo. src/shared/pagination.ts already defines PaginationMeta ({ page, limit, total, pages }), parsePageNumber, pageMeta, pageOffset, and donations + posts were already partially updated. Complete the remaining work: 1) Audit src/modules/posts (make sure count excludes hiddenIds like list does) and src/modules/donations (including /admin/api/donations) so page, limit, before, and pagination:{page,limit,total,pages} all work cleanly. 2) Add the same ?page= query param and pagination:{page,limit,total,pages} response field (keeping backward compatibility with existing before/cursor/nextBefore/nextCursor/hasMore fields) to all remaining paginated list endpoints: requests (GET /requests and any other list endpoints in src/modules/requests), notifications (GET /notifications in src/modules/notifications), users (GET /profile/donations in src/modules/users), and check src/modules/admin or other modules for any other paginated list endpoints. 3) Update API.md to document page and pagination:{page,limit,total,pages}. 4) Update and add integration tests in tests/integration/app.test.ts verifying page and pagination metadata across the paginated endpoints. 5) Run npm run typecheck, npm run build, and npm test and ensure all pass.",
     "status":  "Failed",
-    "errorType":  null,
-    "exitCode":  1,
-    "started":  "2026-11-26T18:47:21.2868384+02:00",
-    "duration":  "15s"
+    "errorType":  "timeout",
+    "exitCode":  "-1",
+    "started":  "2026-12-08T17:49:38.1278341+02:00",
+    "duration":  "605s"
 }

@@ -44,6 +44,7 @@ const CATALOG: Record<string, Message> = {
   'deadline is required when urgency is scheduled': { code: 'deadline_required_scheduled', ar: 'حدد موعد الطلب المجدول', en: 'A deadline is required for a scheduled request' },
   'invalid cursor': { code: 'invalid_cursor', ar: 'مؤشر الصفحة مش صالح', en: 'Invalid page cursor' },
   'invalid limit': { code: 'invalid_limit', ar: 'عدد النتائج في الصفحة مش صالح', en: 'Invalid page size' },
+  'invalid page': { code: 'invalid_page', ar: 'رقم الصفحة مش صالح', en: 'Invalid page' },
   'invalid bloodType': { code: 'invalid_blood_type', ar: 'فصيلة الدم مش صالحة', en: 'Invalid blood type' },
   'invalid credentials': { code: 'invalid_credentials', ar: 'بيانات الدخول غلط', en: 'Invalid credentials' },
   'invalid donationsCount': { code: 'invalid_donations_count', ar: 'عدد التبرعات مش صالح', en: 'Invalid donations count' },

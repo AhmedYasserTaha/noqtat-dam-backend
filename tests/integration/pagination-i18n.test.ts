@@ -362,3 +362,119 @@ test('paging: no duplicates or skips, deterministic order, limit cap, filters, m
     await api.close();
   }
 });
+
+test('standardized page & pagination metadata { page, limit, total, pages } across endpoints', async () => {
+  const api = await start();
+  try {
+    const author = await user(api, '01012345678');
+    const donor = await user(api, '01112345678');
+    const d = await district(api);
+    process.env.ADMIN_USER_IDS = String(author.user.id);
+
+    // Create 5 requests and 5 posts
+    const reqIds: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await (await api.post('/requests', body(d), author.token)).json();
+      reqIds.push(r.id);
+      await api.post('/posts', { text: 'Post #' + i }, author.token);
+    }
+    // Donor pledges & donates to 3 requests -> generates notifications for author too
+    for (const id of reqIds.slice(0, 3)) {
+      await api.post('/requests/' + id + '/pledge', {}, donor.token);
+      await api.patch('/requests/' + id + '/pledge', { status: 'donated' }, donor.token);
+    }
+
+    // 1) GET /requests?page=2&limit=2
+    const rPage2 = await (await api.get('/requests?page=2&limit=2', undefined, author.token)).json();
+    assert.equal(rPage2.items.length, 2);
+    assert.deepEqual(rPage2.pagination, { page: 2, limit: 2, total: 5, pages: 3 });
+
+    // 2) GET /requests/mine?tab=all&page=3&limit=2
+    const mineP3 = await (await api.get('/requests/mine?tab=all&page=3&limit=2', undefined, author.token)).json();
+    assert.equal(mineP3.items.length, 1);
+    assert.deepEqual(mineP3.pagination, { page: 3, limit: 2, total: 5, pages: 3 });
+
+    // 3) GET /pledges/mine?page=2&limit=2
+    const pledgesP2 = await (await api.get('/pledges/mine?page=2&limit=2', undefined, donor.token)).json();
+    assert.equal(pledgesP2.items.length, 1);
+    assert.deepEqual(pledgesP2.pagination, { page: 2, limit: 2, total: 3, pages: 2 });
+
+    // 4) GET /requests/:id/pledges?page=1&limit=2
+    const reqPledges = await (await api.get('/requests/' + reqIds[0] + '/pledges?page=1&limit=2', undefined, author.token)).json();
+    assert.equal(reqPledges.items.length, 1);
+    assert.deepEqual(reqPledges.pagination, { page: 1, limit: 2, total: 1, pages: 1 });
+
+    // 5) GET /profile/donations?page=2&limit=2
+    const profDon = await (await api.get('/profile/donations?page=2&limit=2', undefined, donor.token)).json();
+    assert.equal(profDon.items.length, 1);
+    assert.deepEqual(profDon.pagination, { page: 2, limit: 2, total: 3, pages: 2 });
+
+    // 6) GET /posts?page=2&limit=2 (and verify report excludes from total)
+    const postsP1 = await (await api.get('/posts?page=1&limit=2', undefined, donor.token)).json();
+    assert.deepEqual(postsP1.pagination, { page: 1, limit: 2, total: 5, pages: 3 });
+    await api.post('/posts/' + postsP1.items[0].id + '/report', { reason: 'spam' }, donor.token);
+    const postsAfterReport = await (await api.get('/posts?page=2&limit=2', undefined, donor.token)).json();
+    assert.deepEqual(postsAfterReport.pagination, { page: 2, limit: 2, total: 4, pages: 2 });
+
+    // 7) GET /notifications?page=2&limit=2
+    const notifP2 = await (await api.get('/notifications?page=2&limit=2', undefined, author.token)).json();
+    assert.equal(notifP2.items.length, 2);
+    assert.deepEqual(notifP2.pagination, { page: 2, limit: 2, total: 6, pages: 3 });
+
+    // 8) Admin endpoints: /admin/api/users, /admin/api/requests, /admin/api/posts
+    const admUsers = await (await api.get('/admin/api/users?page=1&limit=1', undefined, author.token)).json();
+    assert.equal(admUsers.items.length, 1);
+    assert.deepEqual(admUsers.pagination, { page: 1, limit: 1, total: 2, pages: 2 });
+    const admReqs = await (await api.get('/admin/api/requests?page=2&limit=2', undefined, author.token)).json();
+    assert.equal(admReqs.items.length, 2);
+    assert.deepEqual(admReqs.pagination, { page: 2, limit: 2, total: 5, pages: 3 });
+    const admPosts = await (await api.get('/admin/api/posts?page=3&limit=2', undefined, author.token)).json();
+    assert.equal(admPosts.items.length, 1);
+    assert.deepEqual(admPosts.pagination, { page: 3, limit: 2, total: 5, pages: 3 });
+
+    // 9) Locations: /locations/governorates?page=2&limit=5
+    const govP2 = await (await api.get('/locations/governorates?page=2&limit=5')).json();
+    assert.equal(govP2.items.length, 5);
+    assert.equal(govP2.pagination.page, 2);
+    assert.equal(govP2.pagination.limit, 5);
+    assert.ok(govP2.pagination.total > 5);
+    assert.equal(govP2.pagination.pages, Math.ceil(govP2.pagination.total / 5));
+
+    // 10) Invalid page returns 400
+    const badPage = await api.get('/requests?page=0', undefined, author.token);
+    assert.equal(badPage.status, 400);
+  } finally {
+    delete process.env.ADMIN_USER_IDS;
+    await api.close();
+  }
+});
+
+test('admin dashboard login works with default admin / 123456 credentials', async () => {
+  const api = await start();
+  try {
+    const bad = await api.post('/admin/api/login', {
+      username: 'admin',
+      password: 'wrong'
+    });
+    assert.equal(bad.status, 401);
+
+    const ok = await api.post('/admin/api/login', {
+      username: 'admin',
+      password: '123456'
+    });
+    assert.equal(ok.status, 200);
+    const login = await ok.json();
+    assert.equal(login.name, 'admin');
+    assert.ok(login.token);
+
+    const profile = await api.get('/admin/api/profile', undefined, login.token);
+    assert.equal(profile.status, 200);
+    assert.deepEqual(await profile.json(), { name: 'admin' });
+
+    const stats = await api.get('/admin/api/stats', undefined, login.token);
+    assert.equal(stats.status, 200);
+    assert.equal(typeof (await stats.json()).users, 'number');
+  } finally {
+    await api.close();
+  }
+});

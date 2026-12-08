@@ -16,6 +16,22 @@ export function createHospitalsRepository(q: Query) {
         )
       ).rows;
     },
+    async count(governorateId: string, districtId?: string) {
+      const params: unknown[] = [governorateId];
+      let where = 'governorate_id = $1 AND is_active = true';
+      if (districtId) {
+        params.push(districtId);
+        where += ' AND district_id = $2';
+      }
+      return Number(
+        (
+          await q<{ n: string }>(
+            'SELECT count(*) AS n FROM hospitals WHERE ' + where,
+            params
+          )
+        ).rows[0]!.n
+      );
+    },
     async byIds(ids: number[]) {
       if (!ids.length) return [];
       return (

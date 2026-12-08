@@ -7,15 +7,48 @@ import type {
 import type { DonationCreate, DonationUpdate } from './donations.schema';
 export function createDonationsRepository(q: Query) {
   return {
-    async list(status: 'active' | 'completed' | null, limit: number) {
+    async list(
+      status: 'active' | 'completed' | null,
+      limit: number,
+      before?: number,
+      offset?: number
+    ) {
+      const params: unknown[] = [];
+      const conditions: string[] = [];
+      if (status) {
+        params.push(status);
+        conditions.push('status = $' + params.length);
+      }
+      if (before !== undefined && Number.isFinite(before)) {
+        params.push(before);
+        conditions.push('id < $' + params.length);
+      }
+      const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+      let tail = ' LIMIT $' + (params.length + 1);
+      params.push(limit);
+      if (offset !== undefined) {
+        tail += ' OFFSET $' + (params.length + 1);
+        params.push(offset);
+      }
       return (
         await q<DonationRow>(
-          'SELECT * FROM donation_cases' +
-            (status ? ' WHERE status = $2' : '') +
-            " ORDER BY (status = 'active') DESC, COALESCE(completed_at, created_at) DESC, id DESC LIMIT $1",
-          status ? [limit, status] : [limit]
+          'SELECT * FROM donation_cases' + where + ' ORDER BY id DESC' + tail,
+          params
         )
       ).rows;
+    },
+    async count(status: 'active' | 'completed' | null = null) {
+      const params: unknown[] = [];
+      const where = status ? ' WHERE status = $1' : '';
+      if (status) params.push(status);
+      return Number(
+        (
+          await q<{ n: string }>(
+            'SELECT count(*) AS n FROM donation_cases' + where,
+            params
+          )
+        ).rows[0]!.n
+      );
     },
     async find(id: number) {
       return (

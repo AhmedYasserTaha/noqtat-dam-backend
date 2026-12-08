@@ -7,7 +7,11 @@ export function mountLocations(app: Express) {
     if (!wantsPage(req.query)) return res.json(governorates);
     const page = parsePage(req.query);
     res.json(
-      toPaged(governorates.slice(page.offset, page.offset + page.limit + 1), page)
+      toPaged(
+        governorates.slice(page.offset, page.offset + page.limit + 1),
+        page,
+        governorates.length
+      )
     );
   });
   app.get(
@@ -19,7 +23,13 @@ export function mountLocations(app: Express) {
       const rows = districts.filter((d) => d.governorateId === req.params.id);
       if (!wantsPage(req.query)) return res.json(rows);
       const page = parsePage(req.query);
-      res.json(toPaged(rows.slice(page.offset, page.offset + page.limit + 1), page));
+      res.json(
+        toPaged(
+          rows.slice(page.offset, page.offset + page.limit + 1),
+          page,
+          rows.length
+        )
+      );
     }
   );
 }

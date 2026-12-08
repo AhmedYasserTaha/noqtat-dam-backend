@@ -21,22 +21,40 @@ export function createNotificationsRepository(q: Query) {
         ]
       );
     },
-    async list(userId: number, limit: number, before?: string, query = q) {
+    async list(
+      userId: number,
+      limit: number,
+      before?: string,
+      offset?: number,
+      query = q
+    ) {
       const params: unknown[] = [userId];
       let where = '';
       if (before) {
         params.push(Number(before));
         where = ' AND id < $2';
       }
+      const paging =
+        ' LIMIT ' + limit + (offset === undefined ? '' : ' OFFSET ' + offset);
       return (
         await query<NotificationRow>(
           'SELECT * FROM notifications WHERE user_id = $1' +
             where +
-            ' ORDER BY id DESC LIMIT ' +
-            limit,
+            ' ORDER BY id DESC' +
+            paging,
           params
         )
       ).rows;
+    },
+    async count(userId: number, query = q) {
+      return Number(
+        (
+          await query<{ n: string }>(
+            'SELECT count(*) AS n FROM notifications WHERE user_id = $1',
+            [userId]
+          )
+        ).rows[0]!.n
+      );
     },
     async unread(userId: number, query = q) {
       return Number(

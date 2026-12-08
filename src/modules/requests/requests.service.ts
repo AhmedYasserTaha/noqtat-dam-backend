@@ -1,4 +1,12 @@
-import { parsePage, toPaged, wantsPage, type PageInput } from '../../shared/pagination';
+import {
+  pageMeta,
+  pageOffset,
+  parsePage,
+  parsePageNumber,
+  toPaged,
+  wantsPage,
+  type PageInput
+} from '../../shared/pagination';
 import type { Query, Transaction } from '../../db/types';
 import type { Events, RequestEvent } from '../../events';
 import {
@@ -220,10 +228,12 @@ export function createRequestsService(deps: RequestDependencies) {
     async adminList(
       search: string,
       before: string | undefined,
-      status = 'all'
+      status = 'all',
+      limit = 25,
+      offset?: number
     ) {
       const authors = search ? await users.matchingIds(search) : [];
-      const rows = await r.adminList(search, before, status, authors);
+      const rows = await r.adminList(search, before, status, authors, limit, offset);
       const accounts = await users.byIds([
         ...new Set(rows.map((row) => row.author_id))
       ]);
@@ -232,6 +242,10 @@ export function createRequestsService(deps: RequestDependencies) {
         author_name:
           accounts.find((account) => account.id === row.author_id)?.name || ''
       }));
+    },
+    async adminCount(search: string, status = 'all') {
+      const authors = search ? await users.matchingIds(search) : [];
+      return r.adminCount(search, status, authors);
     },
     async cleanupUser(userId: number, query: Query) {
       await r.removeDonor(userId, query);
@@ -243,8 +257,11 @@ export function createRequestsService(deps: RequestDependencies) {
     },
     async donations(userId: number, input: PageInput = {}) {
       const page = wantsPage(input) ? parsePage(input) : undefined;
-      const rows = await r.donations(userId, page);
-      const view = (page ? toPaged(rows, page).items : rows).map((row) => ({
+      const [rows, total] = page
+        ? await Promise.all([r.donations(userId, page), r.countDonations(userId)])
+        : [await r.donations(userId), undefined];
+      const paged = page ? toPaged(rows, page, total) : null;
+      const view = (paged ? paged.items : rows).map((row) => ({
         requestId: row.id,
         selfReported: true,
         donatedAt: iso(row.donated_at),
@@ -252,7 +269,7 @@ export function createRequestsService(deps: RequestDependencies) {
         hospitalName: row.hospital_name,
         ...requireLocation(row.governorate_id, row.district_id)
       }));
-      return page ? { ...toPaged(rows, page), items: view } : view;
+      return paged ? { ...paged, items: view } : view;
     },
     async create(body: RequestBody, user: UserRow) {
       const out = write(body, undefined, await pickHospital(body));
@@ -268,16 +285,17 @@ export function createRequestsService(deps: RequestDependencies) {
         input.before && !input.cursor ? await r.find(input.before) : null;
       if (input.before && !input.cursor && !before)
         throw new ValidationError('invalid before');
-      const rows = await r.list(
-        input,
-        user,
-        await deps.hiddenIds(user.id),
-        before
-      );
       const limit = Math.min(
         Math.max(parseInt(input.limit || '', 10) || 20, 1),
         50
       );
+      const page = parsePageNumber(input.page);
+      const offset = input.page === undefined ? undefined : pageOffset(page, limit);
+      const hidden = await deps.hiddenIds(user.id);
+      const [rows, total] = await Promise.all([
+        r.list(input, user, hidden, before, offset),
+        r.countList(input, user, hidden)
+      ]);
       const last = rows.at(-1);
       return {
         items: await decorate(rows, user.id),
@@ -285,12 +303,17 @@ export function createRequestsService(deps: RequestDependencies) {
           rows.length === limit && last
             ? (last.urgency === 'critical' ? '0-' : '1-') + last.id
             : null,
-        nextBefore: rows.length === limit && last ? last.id : null
+        nextBefore: rows.length === limit && last ? last.id : null,
+        pagination: pageMeta(total, page, limit)
       };
     },
     async myPledges(input: MyPledgesQuery, user: UserRow) {
       const page = parsePage(input);
-      const paged = toPaged(await r.myPledges(user.id, input.status, page), page);
+      const [rows, total] = await Promise.all([
+        r.myPledges(user.id, input.status, page),
+        r.countMyPledges(user.id, input.status)
+      ]);
+      const paged = toPaged(rows, page, total);
       const requests = await decorate(paged.items, user.id);
       return {
         ...paged,
@@ -306,7 +329,11 @@ export function createRequestsService(deps: RequestDependencies) {
       if (!wantsPage(input))
         return { items: await decorate(await r.mine(user.id, tab), user.id) };
       const page = parsePage(input);
-      const paged = toPaged(await r.mine(user.id, tab, page), page);
+      const [rows, total] = await Promise.all([
+        r.mine(user.id, tab, page),
+        r.countMine(user.id, tab)
+      ]);
+      const paged = toPaged(rows, page, total);
       return { ...paged, items: await decorate(paged.items, user.id) };
     },
     get,
@@ -348,10 +375,10 @@ export function createRequestsService(deps: RequestDependencies) {
       const row = await requireRequest(id);
       author(row, user);
       const page = wantsPage(input) ? parsePage(input) : undefined;
-      const fetched = page
-        ? await r.pledgesPage(row.id, page)
-        : await r.pledges(row.id);
-      const paged = page ? toPaged(fetched, page) : null;
+      const [fetched, total] = page
+        ? await Promise.all([r.pledgesPage(row.id, page), r.countPledges(row.id)])
+        : [await r.pledges(row.id), undefined];
+      const paged = page ? toPaged(fetched, page, total) : null;
       const pledges = paged ? paged.items : fetched;
       const donors = await users.byIds(pledges.map((p) => p.donor_id));
       const view = pledges.map((p) => {

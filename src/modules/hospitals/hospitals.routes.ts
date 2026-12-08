@@ -5,7 +5,8 @@ const querySchema = z.object({
   governorateId: z.string({ error: 'governorateId is required' }).min(1),
   districtId: z.string().min(1).optional(),
   limit: z.string().optional(),
-  cursor: z.string().optional()
+  cursor: z.string().optional(),
+  page: z.string().optional()
 });
 export function mountHospitals(
   app: Express,

@@ -1,6 +1,11 @@
 import type { Query, Transaction } from '../../db/types';
 import { ForbiddenError, NotFoundError } from '../../errors';
 import { postOut } from '../../shared/serializers';
+import {
+  pageMeta,
+  pageOffset,
+  parsePageNumber
+} from '../../shared/pagination';
 import type { UserRow } from '../users/users.types';
 import type { UsersService } from '../users/users.service';
 import type { PostRow } from './posts.types';
@@ -65,10 +70,12 @@ export function createPostsService({
     async adminList(
       search: string,
       before: string | undefined,
-      status = 'all'
+      status = 'all',
+      limit = 25,
+      offset?: number
     ) {
       const authors = search ? await users.matchingIds(search) : [];
-      const rows = await r.adminList(search, before, 'all', authors);
+      const rows = await r.adminList(search, before, 'all', authors, limit, offset);
       const accounts = await users.byIds([
         ...new Set(rows.map((row) => row.author_id))
       ]);
@@ -77,6 +84,10 @@ export function createPostsService({
         author_name:
           accounts.find((account) => account.id === row.author_id)?.name || ''
       }));
+    },
+    async adminCount(search: string, _status = 'all') {
+      const authors = search ? await users.matchingIds(search) : [];
+      return r.adminCount(search, 'all', authors);
     },
     async cleanupUser(userId: number, query: Query) {
       await r.removeUserReactions(userId, query);
@@ -96,10 +107,17 @@ export function createPostsService({
         Math.max(parseInt(input.limit || '', 10) || 20, 1),
         50
       );
-      const rows = await r.list(await hiddenIds(user.id), limit, input.before);
+      const page = parsePageNumber(input.page);
+      const offset = input.page === undefined ? undefined : pageOffset(page, limit);
+      const hidden = await hiddenIds(user.id);
+      const [rows, total] = await Promise.all([
+        r.list(hidden, limit, input.before, offset),
+        r.count(undefined, hidden)
+      ]);
       return {
         items: await decorate(rows, user.id),
-        nextBefore: rows.length === limit ? rows.at(-1)!.id : null
+        nextBefore: rows.length === limit ? rows.at(-1)!.id : null,
+        pagination: pageMeta(total, page, limit)
       };
     },
     async update(id: string, body: PostBody, user: UserRow) {

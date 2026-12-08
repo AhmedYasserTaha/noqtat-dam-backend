@@ -48,7 +48,7 @@ request:
 
 - `POST /requests` `{ bloodType, bagsNeeded (1-20), hospitalName?, hospitalId?, governorateId, districtId, urgency, contactPhone, deadline?, notes? }` -> 201 request. لازم `hospitalName` أو `hospitalId` (من `GET /hospitals`). مع `hospitalId` الاسم بيتاخد من الدليل والمستشفى لازم تكون في نفس `governorateId`. الطلب بيرجّع كمان `hospitalId` و`hospitalLocation: { latitude, longitude, isVerified, dataCredit } | null` (`null` للطلبات القديمة أو اللي اسم المستشفى فيها مكتوب بإيد صاحب الطلب). لو اتعدّل `hospitalName` بدون `hospitalId` الربط بالدليل بيتشال.
 - `GET /hospitals?governorateId=&districtId=` (محتاج تسجيل دخول، `governorateId` إجباري) -> `[ { id, name, governorateId, districtId, latitude, longitude, isVerified, dataCredit } ]` للمستشفيات النشطة. `isVerified: true` بس لو حد راجع المكان (`verified_at` متسجل). `dataCredit` بقيمة `"openstreetmap"` لو مصدر الصف OpenStreetMap (لازم التطبيق يعرض اعتراف OpenStreetMap مع رابط openstreetmap.org/copyright)، وإلا `null`. الدليل فاضي لحد ما تستورد ملف متراجع.
-- `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&limit=&cursor=` -> `{ items, nextCursor, nextBefore }`. المفتوحة بس، العاجل الأول وبعدين الأحدث، من غير اللي بلّغت عنه. للصفحة اللي بعدها ابعت `cursor=<nextCursor>` (شكله `0-123` أو `1-45`)، و`null` يعني خلصت. `before` (آخر id) قديم وممكن يفوّت طلبات بسبب ترتيب "العاجل الأول"، استخدم `cursor`.
+- `GET /requests?filter=all|urgent|my_blood (نفس فصيلتي بالظبط)|nearby&bloodType=&governorateId=&districtId=&page=&limit=&cursor=` -> `{ items, nextCursor, nextBefore, pagination: { page, limit, total, pages } }`. المفتوحة بس، العاجل الأول وبعدين الأحدث، من غير اللي بلّغت عنه. للصفحة اللي بعدها ابعت `page=` أو `cursor=<nextCursor>` (شكله `0-123` أو `1-45`)، و`null` يعني خلصت. `before` (آخر id) قديم وممكن يفوّت طلبات بسبب ترتيب "العاجل الأول"، استخدم `page` أو `cursor`.
 - `GET /requests/mine?tab=all|active|completed|cancelled` -> `{ items }`. `all` يرجّع كل حالات طلبات المستخدم فقط، بما فيها المنتهية، بحد أقصى 100 طلب والأحدث أولًا. الافتراضي `active`.
 - `GET /requests/:id`
 - `PATCH /requests/:id` (صاحب الطلب، وهو مفتوح) أي حقل من بتاع الإنشاء، أو `bagsCollected` (0 لحد `bagsNeeded`)، أو `{ status: "cancelled" | "fulfilled" }`
@@ -67,7 +67,7 @@ request:
 شكل المنشور: `{ id, authorId, authorName, isMine, text, likes, dislikes, myReaction: "like" | "dislike" | null, createdAt }`
 
 - `POST /posts` `{ text }` (حتى 1000 حرف) -> منشور (201)
-- `GET /posts?limit=&before=` -> `{ items, nextBefore }` (من غير اللي بلّغت عنه)
+- `GET /posts?page=&limit=&before=` -> `{ items, nextBefore, pagination: { page, limit, total, pages } }` (من غير اللي بلّغت عنه)
 - `GET /posts/:id`
 - `PATCH /posts/:id` `{ text }` -> المنشور بعد التعديل، بنفس شكل الرد أعلاه. لصاحب المنشور فقط؛ النص غير فارغ وحتى 1000 حرف، والتفاعلات وتاريخ الإنشاء لا تتغير.
 - `DELETE /posts/:id` (صاحب المنشور)
@@ -79,13 +79,13 @@ request:
 
 ## الإشعارات
 
-- `GET /notifications?limit=&before=` -> `{ items: [{ id, type: "new_request" | "pledge" | "pledge_update" | "request_status", postId, title, body, read, createdAt }], unreadCount, nextBefore }`
+- `GET /notifications?page=&limit=&before=` -> `{ items: [{ id, type: "new_request" | "pledge" | "pledge_update" | "request_status", postId, title, body, read, createdAt }], unreadCount, nextBefore, pagination: { page, limit, total, pages } }`
 - `POST /notifications/read` `{ all: true }` أو `{ ids: [..] }` (حتى 100)
 - `PATCH /fcm-token` `{ fcmToken }` بيربط الجهاز بإشعارات FCM (`null` وقت تسجيل الخروج). نفس التوكن بيتفك من أي حساب تاني.
 
 ## الرئيسية
 
-`GET /home` -> `{ readiness: { isAvailable, lastDonationAt, donationsCount, selfReported: true }, closestUrgentRequest (في محافظتك لو محددة) | null, requests: [أحدث 10], posts: [أحدث 10 (بالتفاعلات)], unreadNotifications }`
+`GET /home` -> `{}` (نقطة للتوافق فقط؛ كل البيانات اتنقلت ل APIs بتاعتها: الطلبات والعاجلة `GET /requests?filter=urgent`، البوستات `GET /posts`، والريدينس وعدد الإشعارات غير المقروءة `GET /profile`). الباجنيشن لازم يفضل على `/requests`.
 
 Password changes and resets revoke all existing tokens. Log in again afterward.
 Request pagination supports nextCursor/cursor and nextBefore/before.
@@ -107,10 +107,15 @@ Request pagination supports nextCursor/cursor and nextBefore/before.
 
 ## ترقيم الصفحات (Pagination)
 
-- القوائم اللي كانت بترجع Array كاملة (`GET /profile/donations`، `GET /requests/:id/pledges`، `GET /hospitals`، `GET /locations/governorates`، `GET /locations/governorates/:id/districts`) و`GET /requests/mine` بتدعم الترقيم بالاختيار: ابعت `limit` (١ لـ ٥٠، الافتراضي ٢٠) و/أو `cursor`، وبترجع `{ items, nextCursor, hasMore }`. `nextCursor` مؤشر مبهم، ابعته زي ما هو في الطلب اللي بعده، و`null` معناه مفيش صفحة تانية.
-- من غير `limit` ولا `cursor` الشكل القديم بيفضل زي ما هو (Array أو `{ items }` في `mine`)، فالعملاء القدام مش بيتكسروا.
-- `limit` أو `cursor` غلط -> 400 بكود `invalid_limit` أو `invalid_cursor`.
-- القوائم اللي بتدعم الترقيم من قبل كده (`GET /requests`, `GET /posts`, `GET /notifications`, `GET /admin/api/*`) زي ما هي (`nextCursor`/`nextBefore`).
+- كل قوائم الـ API المرقّمة بترجّع كائن موحّد:
+  ```json
+  "pagination": { "page": 1, "limit": 20, "total": 31, "pages": 2 }
+  ```
+  وبتدعم معامل `?page=` (رقم الصفحة بدءًا من 1) بجانب `limit` ومعاملات التمرير القديمة (`cursor`/`before`) للتوافق الكامل مع العملاء القدام.
+- القوائم اللي كانت بترجع Array كاملة (`GET /profile/donations`، `GET /requests/:id/pledges`، `GET /hospitals`، `GET /locations/governorates`، `GET /locations/governorates/:id/districts`) و`GET /requests/mine` بتدعم الترقيم بالاختيار: ابعت `page` أو `limit` (١ لـ ٥٠، الافتراضي ٢٠) و/أو `cursor`، وبترجع `{ items, nextCursor, hasMore, pagination }`.
+- من غير `page` ولا `limit` ولا `cursor` الشكل القديم بيفضل زي ما هو (Array أو `{ items }` في `mine`)، فالعملاء القدام مش بيتكسروا.
+- `page` أو `limit` أو `cursor` غلط -> 400 بكود `invalid_page` أو `invalid_limit` أو `invalid_cursor`.
+- القوائم المرقّمة دايمًا (`GET /requests`, `GET /posts`, `GET /notifications`, `GET /donations`, `GET /pledges/mine`, `GET /admin/api/users|requests|posts|donations`) بترجّع `pagination: { page, limit, total, pages }` مع الحفاظ على `nextCursor`/`nextBefore`/`hasMore`.
 - مفيش ترقيم على الـ endpoints اللي بترجع عنصر واحد أو بتعمل تعديل (login, pledge, report, ...).
 
 ## اللغة والأخطاء
@@ -201,7 +206,7 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 
 الأدمن بس بينشئ الحالات من الداشبورد (`/admin/donations.html`). التطبيق بيعرضها وبيعرض بيانات التحويل. مفيش دفع بيعدّي على السيرفر. كل المسارات محتاجة `Authorization: Bearer <token>`.
 
-- `GET /donations?lang=ar|en&limit=` يرجّع `{ items: [...] }`. النشطة الأول، وبعدها المكتملة. أقصى عدد 100.
+- `GET /donations?lang=ar|en&page=&limit=&before=` يرجّع `{ items: [...], nextBefore, pagination: { page, limit, total, pages } }`. الترتيب بالـ id الأحدث أولًا، والصفحة التالية بـ `page=` أو `before=nextBefore`. أقصى عدد 100 (الافتراضي 20).
 - `GET /donations/:id` نفس الحقول + `updates: [{ id, text, createdAt }]` و`myReceipt` (آخر إيصال رفعه المستخدم الحالي، أو `null`).
 - `POST /donations/:id/receipt` `{ dataUrl }` (صورة `data:image/(png|jpeg|webp);base64,...` حتى 5MB) -> `{ id, imageUrl, createdAt }`. المتبرع بيرفع إيصال التحويل من التطبيق، والصورة بتتserve من `/admin/uploads/<name>`.
 

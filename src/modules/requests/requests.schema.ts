@@ -74,11 +74,13 @@ export const requestQuerySchema = z.object({
     .string()
     .regex(/^[01]-\d+$/, 'invalid cursor')
     .optional(),
+  page: z.string().regex(/^\d+$/, 'invalid page').optional(),
   limit: z.string().optional()
 });
 export const pageQuerySchema = z.object({
   limit: z.string().optional(),
-  cursor: z.string().optional()
+  cursor: z.string().optional(),
+  page: z.string().optional()
 });
 export const myPledgesQuerySchema = pageQuerySchema.extend({
   status: z.enum(['all', 'on_the_way', 'donated', 'cancelled'], {
@@ -89,6 +91,7 @@ export type MyPledgesQuery = z.infer<typeof myPledgesQuerySchema>;
 export const mineQuerySchema = z.object({
   limit: z.string().optional(),
   cursor: z.string().optional(),
+  page: z.string().optional(),
   tab: z
     .enum(['all', 'active', 'completed', 'cancelled'], { error: 'invalid tab' })
     .default('active')

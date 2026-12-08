@@ -39,6 +39,7 @@ export function createUsersService(
     count: repository.count,
     matchingIds: repository.matchingIds,
     adminList: repository.adminList,
+    adminCount: repository.adminCount,
     async update(body: ProfileInput, user: UserRow) {
       const data: Partial<UserRow> = {};
       if (body.name !== undefined) data.name = body.name;

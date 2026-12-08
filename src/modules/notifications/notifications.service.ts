@@ -7,6 +7,11 @@ import type {
   ReadNotifications
 } from './notifications.schema';
 import { iso } from '../../shared/validation';
+import {
+  pageMeta,
+  pageOffset,
+  parsePageNumber
+} from '../../shared/pagination';
 import type { Lang } from '../../i18n/messages';
 import { renderNotification } from './notifications.i18n';
 export function createNotificationsService(
@@ -32,7 +37,13 @@ export function createNotificationsService(
         Math.max(parseInt(input.limit || '', 10) || 20, 1),
         50
       );
-      const rows = await repository.list(userId, limit, input.before);
+      const page = parsePageNumber(input.page);
+      const offset = input.page === undefined ? undefined : pageOffset(page, limit);
+      const [rows, unreadCount, total] = await Promise.all([
+        repository.list(userId, limit, input.before, offset),
+        repository.unread(userId),
+        repository.count(userId)
+      ]);
       return {
         items: rows.map((n) => ({
           id: n.id,
@@ -45,8 +56,9 @@ export function createNotificationsService(
           read: n.read_at !== null,
           createdAt: iso(n.created_at)
         })),
-        unreadCount: await repository.unread(userId),
-        nextBefore: rows.length === limit ? rows.at(-1)!.id : null
+        unreadCount,
+        nextBefore: rows.length === limit ? rows.at(-1)!.id : null,
+        pagination: pageMeta(total, page, limit)
       };
     },
     async markRead(userId: number, input: ReadNotifications) {

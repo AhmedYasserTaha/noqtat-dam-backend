@@ -1,13 +1,15 @@
 import { z } from 'zod';
-import { normalizePhone } from '../auth/security';
-export const adminLoginSchema = z.object({
-  phone: z
-    .unknown()
-    .transform(normalizePhone)
-    .refine((v) => v !== null, 'invalid credentials')
-    .transform((v) => v!),
-  password: z.string({ error: 'invalid credentials' })
-});
+export const adminLoginSchema = z
+  .object({
+    username: z.string().trim().min(1).optional(),
+    phone: z.string().trim().min(1).optional(),
+    password: z.string({ error: 'invalid credentials' })
+  })
+  .refine((v) => Boolean(v.username || v.phone), 'invalid credentials')
+  .transform((v) => ({
+    identifier: (v.username || v.phone)!,
+    password: v.password
+  }));
 export const adminQuerySchema = z.object({
   search: z
     .preprocess(
@@ -19,6 +21,8 @@ export const adminQuerySchema = z.object({
     .string()
     .regex(/^[1-9]\d{0,9}$/, 'invalid query')
     .optional(),
+  page: z.string().regex(/^\d+$/, 'invalid page').optional(),
+  limit: z.string().regex(/^\d{1,3}$/, 'invalid limit').optional(),
   status: z
     .enum(['all', 'open', 'fulfilled', 'cancelled', 'expired'], {
       error: 'invalid status'

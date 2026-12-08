@@ -13,7 +13,7 @@ export function mountHome(
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res
     ) => {
-      res.json(await service.get(req.user));
+      res.json(await service.get());
     }
   );
 }

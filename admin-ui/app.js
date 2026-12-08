@@ -43,7 +43,7 @@ async function api(path, body) {
   const res = await fetch('/admin/api' + path, { method: body ? 'POST' : 'GET', headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   if (!res.ok) {
     if ((res.status === 401 || res.status === 403) && path !== '/login') logout();
-    const messages = { 400: 'راجع البيانات المدخلة.', 401: 'رقم الموبايل أو كلمة المرور غير صحيحة، أو الحساب غير مصرح له.', 403: 'الحساب غير مصرح له بالإدارة.', 429: 'محاولات كتير. حاول بعد ربع ساعة.' };
+    const messages = { 400: 'راجع البيانات المدخلة.', 401: 'اسم المستخدم أو كلمة المرور غير صحيحة.', 403: 'الحساب غير مصرح له بالإدارة.', 429: 'محاولات كتير. حاول بعد ربع ساعة.' };
     throw new Error(messages[res.status] || 'تعذّر تحميل البيانات. حاول تاني.');
   }
   return res.json();
@@ -117,7 +117,7 @@ function selectView(name) {
 }
 $('login-form').onsubmit = async (event) => {
   event.preventDefault(); $('login-button').disabled = true; $('login-error').textContent = '';
-  try { const data = await api('/login', { phone: $('phone').value, password: $('password').value }); token = data.token; sessionStorage.setItem('adminToken', token); $('password').value = ''; await openDashboard(); }
+  try { const data = await api('/login', { username: $('username').value, password: $('password').value }); token = data.token; sessionStorage.setItem('adminToken', token); $('password').value = ''; await openDashboard(); }
   catch (err) { $('login-error').textContent = err.message; }
   finally { $('login-button').disabled = false; }
 };

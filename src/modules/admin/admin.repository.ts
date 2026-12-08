@@ -11,6 +11,9 @@ export function createAdminRepository(
     users: users.adminList,
     requests: requests.adminList,
     posts: posts.adminList,
+    usersAdminCount: users.adminCount,
+    requestsAdminCount: requests.adminCount,
+    postsAdminCount: posts.adminCount,
     userCount: users.count,
     requestCount: requests.count,
     postCount: posts.count

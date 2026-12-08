@@ -166,7 +166,12 @@ test('my pledges: filters, pagination, closed requests and current contact permi
     assert.equal(filtered.items[0].status, status);
   }
   const empty = await (await api.get('/pledges/mine', undefined, other.token)).json();
-  assert.deepEqual(empty, { items: [], nextCursor: null, hasMore: false });
+  assert.deepEqual(empty, {
+    items: [],
+    nextCursor: null,
+    hasMore: false,
+    pagination: { page: 1, limit: 20, total: 0, pages: 1 }
+  });
 });
 test('FCM token endpoint requires authentication and validates register/clear payloads', async () => {
   const api = await start();
@@ -564,10 +569,7 @@ test('blood requests: create, validation, feed filters, contact privacy', async 
   assert.equal(byType.items.length, 1);
 
   const home = await (await api.get('/home', undefined, b.token)).json();
-  assert.equal(home.closestUrgentRequest.id, req1.id);
-  assert.equal(home.readiness.selfReported, true);
-  assert.equal(home.readiness.eligibleNow, undefined);
-  assert.equal(home.requests.length, 2);
+  assert.equal('requests' in home, false);
 });
 
 test('pledge flow: contact privacy, self-reported donation, author-controlled bags', async (t) => {
@@ -1140,9 +1142,6 @@ test('normal posts: like, dislike, switch, clear, only on normal posts', async (
     [list.items[0].dislikes, list.items[0].myReaction, list.items[0].isMine],
     [1, 'dislike', false]
   );
-  const home = await (await api.get('/home', undefined, c.token)).json();
-  assert.equal(home.posts[0].myReaction, 'dislike');
-
   assert.equal(
     (
       await api.put(
@@ -1280,8 +1279,6 @@ test('reports: hide for the reporter, no self-report, one per user, valid reason
     (await (await api.get('/posts', undefined, b.token)).json()).items.length,
     0
   );
-  const home = await (await api.get('/home', undefined, b.token)).json();
-  assert.equal(home.requests.length + home.posts.length, 0);
   // باقي الناس لسه بيشوفوه، وصاحبه كمان
   assert.equal(
     (await (await api.get('/requests', undefined, c.token)).json()).items
@@ -1437,7 +1434,7 @@ test('notifications: new request in my governorate, pledge, status; inbox; FCM m
   assert.equal((await inbox(near)).unreadCount, 0);
   assert.equal((await inbox(far)).unreadCount, 0);
   assert.equal(
-    (await (await api.get('/home', undefined, author.token)).json())
+    (await (await api.get('/profile', undefined, author.token)).json())
       .unreadNotifications > 0,
     true
   );
@@ -2208,6 +2205,41 @@ test('a donor uploads a transfer receipt from the app and the admin sees it', as
   assert.equal(bad.status, 400);
 });
 
+test('donation cases paginate with before and nextBefore', async (t) => {
+  const previousAdmin = process.env.ADMIN_USER_IDS;
+  const api = await start();
+  t.after(() => {
+    api.close();
+    if (previousAdmin === undefined) delete process.env.ADMIN_USER_IDS;
+    else process.env.ADMIN_USER_IDS = previousAdmin;
+  });
+  const owner = await makeUser(api, '01012345678');
+  process.env.ADMIN_USER_IDS = String(owner.user.id);
+  for (const title of ['أولى', 'ثانية', 'ثالثة']) {
+    await api.post(
+      '/admin/api/donations',
+      {
+        title,
+        description: 'وصف',
+        hospitalName: 'مستشفى',
+        goalAmount: 1000
+      },
+      owner.token
+    );
+  }
+  const first = await (
+    await api.get('/donations?limit=2', undefined, owner.token)
+  ).json();
+  assert.equal(first.items.length, 2);
+  assert.equal(first.nextBefore, first.items[1].id);
+  const second = await (
+    await api.get('/donations?limit=2&before=' + first.nextBefore, undefined, owner.token)
+  ).json();
+  assert.equal(second.items.length, 1);
+  assert.ok(second.items[0].id < first.nextBefore);
+  assert.equal(second.nextBefore, null);
+});
+
 test('donation cases: admin-only management, public list/details, updates and announcement', async (t) => {
   const previous = process.env.ADMIN_USER_IDS;
   const api = await start();
@@ -2264,7 +2296,8 @@ test('donation cases: admin-only management, public list/details, updates and an
   assert.equal(done.status, 'completed');
   assert.ok(done.completedAt);
   const list = await (await api.get('/donations?lang=en', undefined, member.token)).json();
-  assert.deepEqual(list.items.map((i: { status: string }) => i.status), ['active', 'completed']);
+  assert.deepEqual(list.items.map((i: { status: string }) => i.status), ['completed', 'active']);
+  assert.equal(list.nextBefore, null);
   assert.equal(list.items[0].governorateName, 'Dakahlia');
   const details = await (await api.get('/donations/' + donation.id, undefined, member.token)).json();
   assert.equal(details.updates.length, 1);

@@ -20,6 +20,20 @@ export function createRequestsRepository(q: Query) {
         params
       )).rows;
     },
+    async countMyPledges(userId: number, status: string) {
+      const params: unknown[] = [userId];
+      const filter = status === 'all' ? '' : ' AND pl.status = $2';
+      if (status !== 'all') params.push(status);
+      return Number(
+        (
+          await q<{ n: string }>(
+            "SELECT count(*) AS n FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND p.type = 'blood_request'" +
+              filter,
+            params
+          )
+        ).rows[0]!.n
+      );
+    },
     async pledgesFor(ids: number[]) {
       if (!ids.length) return [];
       return (
@@ -88,7 +102,9 @@ export function createRequestsRepository(q: Query) {
       search: string,
       before: string | undefined,
       status: string,
-      authors: number[]
+      authors: number[],
+      limit = 25,
+      offset?: number
     ) {
       const params: unknown[] = [];
       let where = '';
@@ -126,14 +142,62 @@ export function createRequestsRepository(q: Query) {
         params.push(before);
         where += ' AND id < $' + params.length;
       }
+      const paging =
+        ' LIMIT ' +
+        (limit + 1) +
+        (offset === undefined ? '' : ' OFFSET ' + offset);
       return (
         await q<RequestRow>(
           "SELECT * FROM posts WHERE type = 'blood_request'" +
             where +
-            ' ORDER BY id DESC LIMIT 26',
+            ' ORDER BY id DESC' +
+            paging,
           params
         )
       ).rows;
+    },
+    async adminCount(search: string, status: string, authors: number[]) {
+      const params: unknown[] = [];
+      let where = '';
+      if (search) {
+        params.push('%' + search + '%');
+        let clause = 'hospital_name ILIKE $1';
+        if (authors.length)
+          clause +=
+            ' OR author_id IN (' +
+            authors
+              .map((id) => {
+                params.push(id);
+                return '$' + params.length;
+              })
+              .join(',') +
+            ')';
+        where += ' AND (' + clause + ')';
+      }
+      if (status !== 'all') {
+        if (status === 'open' || status === 'expired') {
+          params.push(new Date());
+          where +=
+            status === 'open'
+              ? " AND status = 'open' AND (deadline IS NULL OR deadline > $" +
+                params.length +
+                ')'
+              : " AND status = 'open' AND deadline IS NOT NULL AND deadline <= $" +
+                params.length;
+        } else {
+          params.push(status);
+          where += ' AND status = $' + params.length;
+        }
+      }
+      return Number(
+        (
+          await q<{ n: string }>(
+            "SELECT count(*) AS n FROM posts WHERE type = 'blood_request'" +
+              where,
+            params
+          )
+        ).rows[0]!.n
+      );
     },
     // الطلبات المفتوحة + إقرارات التبرع اللي جت بعد آخر تحديث لعدد الأكياس (للتذكيرات)
     async openForFollowup(query = q) {
@@ -176,6 +240,16 @@ export function createRequestsRepository(q: Query) {
           [userId]
         )
       ).rows;
+    },
+    async countDonations(userId: number, query = q) {
+      return Number(
+        (
+          await query<{ n: string }>(
+            "SELECT count(*) AS n FROM pledges pl JOIN posts p ON p.id = pl.post_id WHERE pl.donor_id = $1 AND pl.status = 'donated'",
+            [userId]
+          )
+        ).rows[0]!.n
+      );
     },
     async find(id: string | number, query = q) {
       if (!/^\d+$/.test(String(id))) return null;
@@ -233,6 +307,16 @@ export function createRequestsRepository(q: Query) {
           [id]
         )
       ).rows;
+    },
+    async countPledges(id: number, query = q) {
+      return Number(
+        (
+          await query<{ n: string }>(
+            'SELECT count(*) AS n FROM pledges WHERE post_id = $1',
+            [id]
+          )
+        ).rows[0]!.n
+      );
     },
     async pledge(id: number, userId: number, query = q) {
       return (
@@ -302,11 +386,77 @@ export function createRequestsRepository(q: Query) {
         )
       ).rows;
     },
+    async countMine(userId: number, tab: string, query = q) {
+      const params: unknown[] = [userId];
+      if (tab === 'active' || tab === 'cancelled') params.push(new Date());
+      const cond =
+        tab === 'all'
+          ? '1=1'
+          : tab === 'active'
+            ? "p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $2)"
+            : tab === 'completed'
+              ? "p.status = 'fulfilled'"
+              : "(p.status = 'cancelled' OR (p.status = 'open' AND p.deadline IS NOT NULL AND p.deadline <= $2))";
+      return Number(
+        (
+          await query<{ n: string }>(
+            "SELECT count(*) AS n FROM posts p WHERE p.type = 'blood_request' AND p.author_id = $1 AND " +
+              cond,
+            params
+          )
+        ).rows[0]!.n
+      );
+    },
+    async countList(
+      input: RequestQuery,
+      user: UserRow,
+      hidden: number[],
+      query = q
+    ) {
+      const params: unknown[] = [new Date()];
+      let where =
+        " AND p.status = 'open' AND (p.deadline IS NULL OR p.deadline > $1)";
+      const add = (sql: string, value: unknown) => {
+        params.push(value);
+        where += sql.replace('?', '$' + params.length);
+      };
+      if (hidden.length) {
+        const slots = hidden.map((id) => {
+          params.push(id);
+          return '$' + params.length;
+        });
+        where += ' AND p.id NOT IN (' + slots.join(',') + ')';
+      }
+      if (input.filter === 'urgent') where += " AND p.urgency = 'critical'";
+      if (input.filter === 'my_blood')
+        add(' AND p.blood_type = ?', user.blood_type);
+      if (input.filter === 'nearby') {
+        add(' AND p.governorate_id = ?', user.governorate_id);
+        if (user.district_id && input.scope === 'district')
+          add(' AND p.district_id = ?', user.district_id);
+      }
+      if (input.bloodType !== undefined)
+        add(' AND p.blood_type = ?', input.bloodType);
+      if (input.governorateId !== undefined)
+        add(' AND p.governorate_id = ?', input.governorateId);
+      if (input.districtId !== undefined)
+        add(' AND p.district_id = ?', input.districtId);
+      return Number(
+        (
+          await query<{ n: string }>(
+            "SELECT count(*) AS n FROM posts p WHERE p.type = 'blood_request'" +
+              where,
+            params
+          )
+        ).rows[0]!.n
+      );
+    },
     async list(
       input: RequestQuery,
       user: UserRow,
       hidden: number[],
       before: RequestRow | null,
+      offset?: number,
       query = q
     ) {
       const params: unknown[] = [new Date()];
@@ -365,9 +515,11 @@ export function createRequestsRepository(q: Query) {
         Math.max(parseInt(input.limit || '', 10) || 20, 1),
         50
       );
+      const paging =
+        ' LIMIT ' + limit + (offset === undefined ? '' : ' OFFSET ' + offset);
       return (
         await query<RequestRow>(
-          select + where + ' ORDER BY ' + rank + ', p.id DESC LIMIT ' + limit,
+          select + where + ' ORDER BY ' + rank + ', p.id DESC' + paging,
           params
         )
       ).rows;

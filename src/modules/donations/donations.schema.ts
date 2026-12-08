@@ -22,6 +22,8 @@ export const donationIdSchema = z.object({
   id: z.string().regex(/^[1-9]\d{0,9}$/, 'invalid id').transform(Number)
 });
 export const donationsQuerySchema = z.object({
+  page: z.string().regex(/^\d+$/, 'invalid page').optional(),
+  before: z.string().regex(/^\d+$/, 'invalid before').optional(),
   limit: z.string().regex(/^\d{1,3}$/, 'invalid limit').optional()
 });
 const governorate = z

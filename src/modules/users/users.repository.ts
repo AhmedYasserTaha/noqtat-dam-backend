@@ -40,7 +40,12 @@ export function createUsersRepository(q: Query) {
         ])
       ).rows.map((row) => row.id);
     },
-    async adminList(search: string, before?: string) {
+    async adminList(
+      search: string,
+      before?: string,
+      limit = 25,
+      offset?: number
+    ) {
       const params: unknown[] = [];
       let where = ' WHERE 1=1';
       if (search) {
@@ -51,14 +56,32 @@ export function createUsersRepository(q: Query) {
         params.push(before);
         where += ' AND id < $' + params.length;
       }
+      const paging =
+        ' LIMIT ' +
+        (limit + 1) +
+        (offset === undefined ? '' : ' OFFSET ' + offset);
       return (
         await q<UserRow>(
           'SELECT id,name,phone,blood_type,governorate_id,district_id,is_available,donations_count,created_at FROM users' +
             where +
-            ' ORDER BY id DESC LIMIT 26',
+            ' ORDER BY id DESC' +
+            paging,
           params
         )
       ).rows;
+    },
+    async adminCount(search: string) {
+      const params: unknown[] = [];
+      let where = ' WHERE 1=1';
+      if (search) {
+        params.push('%' + search + '%');
+        where += ' AND (name ILIKE $1 OR phone ILIKE $1)';
+      }
+      return Number(
+        (
+          await q<{ n: string }>('SELECT count(*) AS n FROM users' + where, params)
+        ).rows[0]!.n
+      );
     },
     async find(id: number, query = q) {
       return (

@@ -5,22 +5,59 @@ import { ValidationError } from '../errors';
 export const DEFAULT_PAGE = 20;
 export const MAX_PAGE = 50;
 
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+}
+
+export function parsePageNumber(value: unknown, fallback = 1) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || Number(value) < 1) {
+    throw new ValidationError('invalid page');
+  }
+  return Number(value);
+}
+
+export function pageMeta(
+  total: number,
+  page: number,
+  limit: number
+): PaginationMeta {
+  return {
+    page,
+    limit,
+    total,
+    pages: Math.max(1, Math.ceil(total / limit))
+  };
+}
+
+export function pageOffset(page: number, limit: number) {
+  return (page - 1) * limit;
+}
+
 export interface PageInput {
   limit?: unknown;
   cursor?: unknown;
+  page?: unknown;
 }
 export interface Page {
   limit: number;
   offset: number;
+  page: number;
 }
 export interface Paged<T> {
   items: T[];
   nextCursor: string | null;
   hasMore: boolean;
+  pagination?: PaginationMeta;
 }
 
 export const wantsPage = (input: PageInput) =>
-  input.limit !== undefined || input.cursor !== undefined;
+  input.limit !== undefined ||
+  input.cursor !== undefined ||
+  input.page !== undefined;
 
 export function encodeCursor(offset: number) {
   return Buffer.from('o:' + offset).toString('base64url');
@@ -35,21 +72,31 @@ export function decodeCursor(cursor: unknown): number {
   return Number(m[1]);
 }
 export function parsePage(input: PageInput): Page {
-  const raw = input.limit;
-  if (raw !== undefined && !(typeof raw === 'string' && /^\d{1,4}$/.test(raw)))
+  const rawLimit = input.limit;
+  if (
+    rawLimit !== undefined &&
+    !(typeof rawLimit === 'string' && /^\d{1,4}$/.test(rawLimit))
+  )
     throw new ValidationError('invalid limit');
   const limit = Math.min(
-    Math.max(raw === undefined ? DEFAULT_PAGE : Number(raw), 1),
+    Math.max(rawLimit === undefined ? DEFAULT_PAGE : Number(rawLimit), 1),
     MAX_PAGE
   );
-  return { limit, offset: decodeCursor(input.cursor) };
+  if (input.page !== undefined) {
+    const page = parsePageNumber(input.page);
+    return { limit, offset: pageOffset(page, limit), page };
+  }
+  const offset = decodeCursor(input.cursor);
+  return { limit, offset, page: Math.floor(offset / limit) + 1 };
 }
 // rows لازم تكون اتجابت بـ limit + 1 علشان نعرف في صفحة بعدها ولا لأ.
-export function toPaged<T>(rows: T[], page: Page): Paged<T> {
+export function toPaged<T>(rows: T[], page: Page, total?: number): Paged<T> {
   const hasMore = rows.length > page.limit;
-  return {
+  const out: Paged<T> = {
     items: hasMore ? rows.slice(0, page.limit) : rows,
     nextCursor: hasMore ? encodeCursor(page.offset + page.limit) : null,
     hasMore
   };
+  if (total !== undefined) out.pagination = pageMeta(total, page.page, page.limit);
+  return out;
 }

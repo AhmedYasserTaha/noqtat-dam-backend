@@ -10,7 +10,8 @@ import { pageQuerySchema } from '../requests/requests.schema';
 export function mountUsers(
   app: Express,
   auth: RequestHandler,
-  service: UsersService
+  service: UsersService,
+  unread: (userId: number) => Promise<number>
 ) {
   app.patch(
     '/fcm-token',
@@ -30,11 +31,14 @@ export function mountUsers(
   app.get(
     '/profile',
     auth,
-    (
+    async (
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res
     ) => {
-      res.json(service.me(req.user));
+      res.json({
+        ...service.me(req.user),
+        unreadNotifications: await unread(req.user.id)
+      });
     }
   );
   app.patch(

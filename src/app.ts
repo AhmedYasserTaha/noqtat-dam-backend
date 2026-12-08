@@ -145,7 +145,7 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   });
   mountDonations(app, auth, donations);
   mountHospitals(app, auth, hospitals);
-  mountUsers(app, auth, users);
+  mountUsers(app, auth, users, (id) => notifications.unread(id));
   mountRequests(app, auth, requests);
   mountPosts(app, auth, posts);
   mountReports(app, auth, reports);
@@ -159,7 +159,7 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     donations,
     uploadDir
   );
-  mountHome(app, auth, createHomeService(requests, posts, notifications));
+  mountHome(app, auth, createHomeService());
   app.use((req, res) => {
     res.status(404).json(errorBody('route not found', 404, langOf(req)));
   });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export const notificationsQuerySchema = z.object({
+  page: z.string().regex(/^\d+$/, 'invalid page').optional(),
   before: z.string().regex(/^\d+$/, 'invalid before').optional(),
   limit: z.string().optional()
 });

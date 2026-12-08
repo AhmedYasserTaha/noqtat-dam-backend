@@ -15,6 +15,8 @@ import {
   donationsQuerySchema
 } from '../donations/donations.schema';
 import { langOf } from '../../i18n/messages';
+import { verifyAdminToken } from '../auth/security';
+import type { UserRow } from '../users/users.types';
 export function mountAdmin(
   app: Express,
   auth: RequestHandler,
@@ -39,9 +41,25 @@ export function mountAdmin(
       res.json(await service.login(adminLoginSchema.parse(req.body || {})));
     }
   );
-  router.use(auth, (req, _res, next) => {
-    service.authorize(req.user);
-    next();
+  router.use((req, res, next) => {
+    const header = req.headers.authorization || '';
+    const [scheme, token] = header.split(' ');
+    if (scheme === 'Bearer' && token) {
+      const admin = verifyAdminToken(token);
+      if (admin) {
+        req.user = { id: 0, name: admin.name } as UserRow;
+        return next();
+      }
+    }
+    return auth(req, res, (err) => {
+      if (err) return next(err);
+      try {
+        service.authorize(req.user);
+        next();
+      } catch (e) {
+        next(e);
+      }
+    });
   });
   router.get(
     '/profile',

@@ -1,5 +1,10 @@
 import { NotFoundError } from '../../errors';
 import { iso } from '../../shared/validation';
+import {
+  pageMeta,
+  pageOffset,
+  parsePageNumber
+} from '../../shared/pagination';
 import type { Lang } from '../../i18n/messages';
 import locations = require('../locations/service');
 import type { DonationsRepository } from './donations.repository';
@@ -66,9 +71,18 @@ export function createDonationsService({
     lang: Lang,
     status: 'active' | 'completed' | null = null
   ) => {
-    const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 100);
+    const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
+    const page = parsePageNumber(query.page);
+    const before = query.before === undefined ? undefined : Number(query.before);
+    const offset = query.page === undefined ? undefined : pageOffset(page, limit);
+    const [rows, total] = await Promise.all([
+      repository.list(status, limit, before, offset),
+      repository.count(status)
+    ]);
     return {
-      items: (await repository.list(status, limit)).map((r) => view(r, lang))
+      items: rows.map((r) => view(r, lang)),
+      nextBefore: rows.length === limit ? rows.at(-1)!.id : null,
+      pagination: pageMeta(total, page, limit)
     };
   };
   return {
@@ -91,7 +105,7 @@ export function createDonationsService({
           receipts: (await repository.receipts(item.id)).map(receiptView)
         }))
       );
-      return { items };
+      return { items, nextBefore: result.nextBefore, pagination: result.pagination };
     },
     async get(id: number, lang: Lang, userId?: number) {
       const row = await need(id);

@@ -26,6 +26,24 @@ function signToken(userId: number, version = 0) {
   );
 }
 
+function signAdminToken(username: string) {
+  return jwt.sign(
+    { sub: 'admin:' + username, role: 'admin', name: username },
+    process.env.JWT_SECRET!,
+    { expiresIn: '30d' }
+  );
+}
+
+function verifyAdminToken(token: string): { name: string } | null {
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!);
+    if (typeof decoded === 'string' || decoded.role !== 'admin') return null;
+    return { name: typeof decoded.name === 'string' ? decoded.name : 'admin' };
+  } catch {
+    return null;
+  }
+}
+
 // رقم موبايل مصري: 010 1234 5678 / +20 10 1234 5678 / 0020...  -> 01012345678
 function normalizePhone(input: unknown) {
   let p = String(input ?? '').replace(/[\s\-().]/g, '');
@@ -94,6 +112,8 @@ export {
   hashPassword,
   verifyPassword,
   signToken,
+  signAdminToken,
+  verifyAdminToken,
   normalizePhone,
   authRequired,
   rateLimit
