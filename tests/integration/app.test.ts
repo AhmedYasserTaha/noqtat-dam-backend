@@ -5,6 +5,7 @@ process.env.NODE_ENV = 'test';
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { newDb } from 'pg-mem';
 import { Pool } from 'pg';
@@ -1084,7 +1085,8 @@ test('migrations are additive and safe to run again on a database that already h
     '005_content_documents.sql',
     '006_request_districts.sql',
     '007_donation_cases.sql',
-    '008_donation_transfer_type.sql'
+    '008_donation_transfer_type.sql',
+    '010_donation_receipts.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(
@@ -2145,6 +2147,65 @@ test('requester follow-up reminders: right trigger, once per day, capped, closed
   await api.patch('/requests/' + r2.id, { status: 'fulfilled' }, author.token);
   await api.patch('/requests/' + r3.id, { status: 'cancelled' }, author.token);
   assert.equal(await run(hours(500)), 0);
+});
+
+test('a donor uploads a transfer receipt from the app and the admin sees it', async (t) => {
+  const previous = process.env.UPLOAD_DIR;
+  const previousAdmin = process.env.ADMIN_USER_IDS;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'noqtat-upload-'));
+  process.env.UPLOAD_DIR = dir;
+  const api = await start();
+  t.after(() => {
+    api.close();
+    if (previous === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = previous;
+    if (previousAdmin === undefined) delete process.env.ADMIN_USER_IDS;
+    else process.env.ADMIN_USER_IDS = previousAdmin;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const donor = await makeUser(api, '01012345678');
+  const owner = await makeUser(api, '01112345678');
+  process.env.ADMIN_USER_IDS = String(owner.user.id);
+  const donation = await (
+    await api.post(
+      '/admin/api/donations',
+      {
+        title: 'حالة اختبار',
+        description: 'وصف',
+        hospitalName: 'مستشفى',
+        goalAmount: 1000,
+        transferType: 'instapay'
+      },
+      owner.token
+    )
+  ).json();
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  const uploaded = await api.post(
+    '/donations/' + donation.id + '/receipt',
+    { dataUrl: png },
+    donor.token
+  );
+  assert.equal(uploaded.status, 201);
+  const receipt = await uploaded.json();
+  assert.match(receipt.imageUrl, /^\/admin\/uploads\/[a-f0-9]+\.png$/);
+  const file = await api.get(receipt.imageUrl);
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get('content-type') || '', /image\/png/);
+  const details = await (
+    await api.get('/donations/' + donation.id, undefined, donor.token)
+  ).json();
+  assert.equal(details.myReceipt.id, receipt.id);
+  const adminList = await (
+    await api.get('/admin/api/donations?limit=100', undefined, owner.token)
+  ).json();
+  assert.equal(adminList.items[0].receipts.length, 1);
+  assert.equal(adminList.items[0].receipts[0].imageUrl, receipt.imageUrl);
+  const bad = await api.post(
+    '/donations/' + donation.id + '/receipt',
+    { dataUrl: 'data:text/plain;base64,eA==' },
+    donor.token
+  );
+  assert.equal(bad.status, 400);
 });
 
 test('donation cases: admin-only management, public list/details, updates and announcement', async (t) => {

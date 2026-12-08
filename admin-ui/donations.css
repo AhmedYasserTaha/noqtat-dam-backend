@@ -6,9 +6,9 @@
 #message.ok{background:#e8f6ef;color:#23805b;border:1px solid #ccebd9;padding:12px 16px;border-radius:12px;margin-bottom:16px;font-size:.86rem}
 #message.err{background:#fcebef;color:#a01932;border:1px solid #f5ccd6;padding:12px 16px;border-radius:12px;margin-bottom:16px;font-size:.86rem}
 td:first-child{color:var(--ink);font-weight:600}
-#form-title,#updates-box h2{font-size:1.08rem;padding-bottom:14px;border-bottom:1px solid var(--line);margin:0 0 18px}
+#form-title,#updates-box h2{font-size:1.12rem;padding-bottom:14px;border-bottom:1px solid var(--line);margin:0 0 18px}
 #editor>label{margin-top:16px}
-#editor textarea{min-height:130px;resize:vertical;line-height:1.8}
+#editor textarea{min-height:120px;resize:vertical;line-height:1.8}
 #update-form{display:grid;gap:12px}
 #update-form label{display:block;color:var(--muted);font-size:.83rem}
 #update-text{display:block;width:100%;box-sizing:border-box;margin-top:8px;min-height:90px;resize:vertical;line-height:1.8}
@@ -16,10 +16,44 @@ td:first-child{color:var(--ink);font-weight:600}
 #updates{list-style:none;padding:0;margin:18px 0 0}
 #updates li{padding:12px 0;border-bottom:1px solid var(--line);line-height:1.7}
 #updates li:last-child{border-bottom:0}
+
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.section-head h2{margin:0;font-size:1.02rem}
+.muted{color:var(--muted);font-size:.82rem}
+.editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.editor-head p{margin:0 0 4px}
+.form-section{border:1px solid var(--line);background:#fcfcfe;border-radius:14px;padding:18px 20px;margin-bottom:14px}
+.form-section h3{margin:0 0 12px;font-size:.92rem;color:var(--ink)}
+.form-section .grid{margin:0}
+.form-section p.muted{margin:10px 0 0}
 .donation-amount{display:flex;align-items:center;gap:8px;font-size:.84rem;font-variant-numeric:tabular-nums;color:#3c4b60;white-space:nowrap}
 .donation-percent{background:var(--red-soft);color:var(--red);border-radius:999px;padding:2px 8px;font-size:.7rem;font-weight:700}
 .donation-progress{height:6px;border-radius:999px;background:#eef2f7;margin-top:7px;overflow:hidden;min-width:140px;box-shadow:inset 0 1px 2px rgba(15,27,45,.04)}
 .donation-progress span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--red-2),var(--red));box-shadow:0 0 8px rgba(214,31,76,.25);transition:width .6s cubic-bezier(.2,.8,.2,1)}
 .donation-progress.is-complete span{background:linear-gradient(90deg,#34c98d,var(--ok));box-shadow:0 0 8px rgba(15,157,114,.25)}
 .row-actions{display:flex;gap:8px;align-items:center}
-@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.receipt-stack{display:flex;align-items:center;gap:6px}
+.receipt-thumb{display:block;width:42px;height:42px;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
+.receipt-count{font-size:.74rem;color:var(--muted)}
+.receipt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.receipt-card{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:#fff;text-decoration:none;color:var(--muted);font-size:.72rem}
+.receipt-card img{width:100%;height:90px;object-fit:cover;border-radius:8px}
+
+@media(max-width:800px){
+  .grid{grid-template-columns:1fr}
+  .section-head{align-items:flex-start;flex-direction:column;gap:4px}
+  .form-section{padding:16px}
+  /* الجدول بيتحوّل لبطاقات علشان مفيش تمرير أفقي في الموبيل */
+  .donations-table-wrap{border:0;background:transparent;box-shadow:none;overflow:visible}
+  .donations-table thead{display:none}
+  .donations-table,.donations-table tbody,.donations-table tr,.donations-table td{display:block;width:100%}
+  .donations-table tr{background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 14px 12px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+  .donations-table td{padding:8px 2px;border:0;white-space:normal;text-align:right;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+  .donations-table td::before{content:attr(data-label);color:var(--muted);font-size:.76rem;font-weight:600;flex:0 0 auto}
+  .donations-table td[data-label="التحصيل"]{display:block}
+  .donations-table td[data-label="التحصيل"]::before{display:block;margin-bottom:4px}
+  .donation-progress{width:100%;min-width:0}
+  .donations-table td[data-label="إجراءات"]{justify-content:flex-start;padding-top:10px;margin-top:6px;border-top:1px solid var(--line)}
+  .donations-table td[data-label="إجراءات"]::before{margin-left:auto}
+  .row-actions{flex-wrap:wrap}
+}

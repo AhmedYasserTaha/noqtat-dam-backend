@@ -1,5 +1,9 @@
 import type { Query } from '../../db/types';
-import type { DonationRow, DonationUpdateRow } from './donations.types';
+import type {
+  DonationReceiptRow,
+  DonationRow,
+  DonationUpdateRow
+} from './donations.types';
 import type { DonationCreate, DonationUpdate } from './donations.schema';
 export function createDonationsRepository(q: Query) {
   return {
@@ -85,6 +89,27 @@ export function createDonationsRepository(q: Query) {
           [id, text]
         )
       ).rows[0]!;
+    },
+    async addReceipt(donationId: number, userId: number, imageUrl: string) {
+      return (
+        await q<DonationReceiptRow>(
+          'INSERT INTO donation_receipts (donation_id,user_id,image_url) VALUES ($1,$2,$3) RETURNING *',
+          [donationId, userId, imageUrl]
+        )
+      ).rows[0]!;
+    },
+    async receipts(donationId: number, userId?: number) {
+      const params: unknown[] = [donationId];
+      const where = userId === undefined ? '' : ' AND user_id = $2';
+      if (userId !== undefined) params.push(userId);
+      return (
+        await q<DonationReceiptRow>(
+          'SELECT * FROM donation_receipts WHERE donation_id = $1' +
+            where +
+            ' ORDER BY id DESC LIMIT 50',
+          params
+        )
+      ).rows;
     }
   };
 }

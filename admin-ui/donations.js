@@ -13,9 +13,10 @@ async function call(method, path, body) {
   return data;
 }
 const say = (text, isError = false) => { const message = el('message'); message.textContent = text; message.className = text ? (isError ? 'err' : 'ok') : ''; };
-const cell = (text) => { const td = document.createElement('td'); td.textContent = text; return td; };
+const cell = (text, label) => { const td = document.createElement('td'); td.textContent = text; if (label) td.dataset.label = label; return td; };
 const statusCell = (status) => {
   const td = document.createElement('td');
+  td.dataset.label = 'الحالة';
   const badge = document.createElement('span');
   badge.className = status === 'active' ? 'badge badge-open' : 'badge badge-fulfilled';
   badge.textContent = status === 'active' ? 'نشطة' : 'مكتملة';
@@ -24,6 +25,7 @@ const statusCell = (status) => {
 const progressCell = (d) => {
   const percent = d.goalAmount ? Math.round((d.collectedAmount / d.goalAmount) * 100) : 0;
   const td = document.createElement('td');
+  td.dataset.label = 'التحصيل';
   const amount = document.createElement('div'); amount.className = 'donation-amount';
   amount.textContent = d.collectedAmount.toLocaleString('en-US') + ' / ' + d.goalAmount.toLocaleString('en-US');
   const share = document.createElement('span'); share.className = 'donation-percent'; share.textContent = percent + '%';
@@ -37,6 +39,22 @@ const progressCell = (d) => {
   track.append(fill);
   td.append(amount, track); return td;
 };
+const receiptCell = (d) => {
+  const td = document.createElement('td');
+  td.dataset.label = 'إيصالات التحويل';
+  const receipts = d.receipts || [];
+  if (!receipts.length) { td.textContent = '—'; return td; }
+  const wrap = document.createElement('div'); wrap.className = 'receipt-stack';
+  for (const r of receipts.slice(0, 3)) {
+    const link = document.createElement('a');
+    link.href = r.imageUrl; link.target = '_blank'; link.rel = 'noopener';
+    const img = document.createElement('img');
+    img.src = r.imageUrl; img.alt = 'إيصال تحويل'; img.className = 'receipt-thumb'; img.loading = 'lazy';
+    link.append(img); wrap.append(link);
+  }
+  wrap.append(Object.assign(document.createElement('span'), { className: 'receipt-count', textContent: receipts.length > 3 ? '+' + (receipts.length - 3) : '' }));
+  td.append(wrap); return td;
+};
 function button(label, handler, cls) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls || 'secondary'; b.onclick = handler; return b;
 }
@@ -44,16 +62,18 @@ async function refresh() {
   try {
     const data = await call('GET', '/admin/api/donations?limit=100');
     cache = data.items;
+    el('list-count').textContent = cache.length + ' حالة';
     el('rows').replaceChildren();
     for (const d of cache) {
       const tr = document.createElement('tr');
-      tr.append(cell(d.title), cell(d.hospitalName), progressCell(d), cell(d.donorsCount.toLocaleString('en-US')), statusCell(d.status));
+      tr.append(cell(d.title, 'العنوان'), cell(d.hospitalName, 'المستشفى'), progressCell(d), cell(d.donorsCount.toLocaleString('en-US'), 'المتبرعون'), receiptCell(d), statusCell(d.status));
       const td = document.createElement('td');
+      td.dataset.label = 'إجراءات';
       const actions = document.createElement('div'); actions.className = 'row-actions';
       actions.append(button('تعديل', () => edit(d)), button('حذف', () => remove(d), 'secondary danger-btn'));
       td.append(actions); tr.append(td); el('rows').append(tr);
     }
-    if (!cache.length) { const tr = document.createElement('tr'); const td = cell('لا توجد حالات بعد.'); td.colSpan = 6; tr.append(td); el('rows').append(tr); }
+    if (!cache.length) { const tr = document.createElement('tr'); const td = cell('لا توجد حالات بعد.', '—'); td.colSpan = 7; tr.append(td); el('rows').append(tr); }
   } catch (error) { say(error.message, true); }
 }
 function fill(d) {
@@ -64,10 +84,23 @@ function fill(d) {
   el('transfer-label').value = d?.transferLabel || ''; el('transfer-number').value = d?.transferNumber || '';
   el('status').value = d?.status || 'active'; el('description').value = d?.description || '';
 }
+function loadReceipts(receipts) {
+  const box = el('receipts'); box.replaceChildren();
+  const items = receipts || [];
+  for (const r of items) {
+    const card = document.createElement('a');
+    card.className = 'receipt-card'; card.href = r.imageUrl; card.target = '_blank'; card.rel = 'noopener';
+    const img = document.createElement('img'); img.src = r.imageUrl; img.alt = 'إيصال تحويل'; img.loading = 'lazy';
+    const date = document.createElement('span'); date.textContent = new Date(r.createdAt).toLocaleDateString('ar-EG');
+    card.append(img, date); box.append(card);
+  }
+  el('receipts-box').hidden = !items.length;
+}
 function open(d) {
   current = d; fill(d); el('form-title').textContent = d ? 'تعديل الحالة' : 'حالة جديدة';
   el('status').disabled = !d; el('collected').disabled = !d; el('donors').disabled = !d;
-  el('editor').hidden = false; el('editor').scrollIntoView();
+  loadReceipts(d?.receipts);
+  el('editor').hidden = false; el('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function edit(d) {
   open(d); el('updates-box').hidden = false; await loadUpdates();

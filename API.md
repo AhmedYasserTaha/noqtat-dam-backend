@@ -202,7 +202,8 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 الأدمن بس بينشئ الحالات من الداشبورد (`/admin/donations.html`). التطبيق بيعرضها وبيعرض بيانات التحويل. مفيش دفع بيعدّي على السيرفر. كل المسارات محتاجة `Authorization: Bearer <token>`.
 
 - `GET /donations?lang=ar|en&limit=` يرجّع `{ items: [...] }`. النشطة الأول، وبعدها المكتملة. أقصى عدد 100.
-- `GET /donations/:id` نفس الحقول + `updates: [{ id, text, createdAt }]`.
+- `GET /donations/:id` نفس الحقول + `updates: [{ id, text, createdAt }]` و`myReceipt` (آخر إيصال رفعه المستخدم الحالي، أو `null`).
+- `POST /donations/:id/receipt` `{ dataUrl }` (صورة `data:image/(png|jpeg|webp);base64,...` حتى 5MB) -> `{ id, imageUrl, createdAt }`. المتبرع بيرفع إيصال التحويل من التطبيق، والصورة بتتserve من `/admin/uploads/<name>`.
 
 حقول الحالة: `id, title, description, hospitalName, governorateId, governorateName, imageUrl, reportImageUrl, goalAmount, collectedAmount, donorsCount, transferType, transferLabel, transferNumber, status ('active'|'completed'), completedAt, createdAt`. المبالغ أرقام صحيحة بالجنيه. الصور روابط https. `transferType` واحد من `bank` (حساب بنكي، القيمة الافتراضية للحالات القديمة) أو `vodafone_cash` أو `instapay`؛ التطبيق بيعرض اسم الوسيلة قبل بيانات التحويل.
 
@@ -213,4 +214,4 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 - `POST /donations/:id/updates` `{ text }`
 - `DELETE /donations/:id`
 
-بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 008).
+بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 010). الصور المرفوعة بتتخزن في `data/uploads` أو في المسار من `UPLOAD_DIR`.

@@ -3,7 +3,12 @@ import { iso } from '../../shared/validation';
 import type { Lang } from '../../i18n/messages';
 import locations = require('../locations/service');
 import type { DonationsRepository } from './donations.repository';
-import type { DonationRow, DonationUpdateRow } from './donations.types';
+import type {
+  DonationReceiptRow,
+  DonationRow,
+  DonationUpdateRow
+} from './donations.types';
+import type { UploadService } from '../uploads/uploads.service';
 import type {
   DonationCreate,
   DonationUpdate,
@@ -14,8 +19,13 @@ export interface DonationsDeps {
   repository: DonationsRepository;
   // بيتنده لما حالة جديدة تتنشر. الخطأ هنا مش بيفشّل إنشاء الحالة.
   announce?: (donation: DonationRow) => Promise<void>;
+  upload: UploadService;
 }
-export function createDonationsService({ repository, announce }: DonationsDeps) {
+export function createDonationsService({
+  repository,
+  announce,
+  upload
+}: DonationsDeps) {
   const view = (row: DonationRow, lang: Lang) => ({
     id: row.id,
     title: row.title,
@@ -41,28 +51,61 @@ export function createDonationsService({ repository, announce }: DonationsDeps) 
     text: u.text,
     createdAt: iso(u.created_at)
   });
+  const receiptView = (r: DonationReceiptRow) => ({
+    id: r.id,
+    imageUrl: r.image_url,
+    createdAt: iso(r.created_at)
+  });
   async function need(id: number) {
     const row = await repository.find(id);
     if (!row) throw new NotFoundError('donation not found');
     return row;
   }
+  const listItems = async (
+    query: z.infer<typeof donationsQuerySchema>,
+    lang: Lang,
+    status: 'active' | 'completed' | null = null
+  ) => {
+    const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 100);
+    return {
+      items: (await repository.list(status, limit)).map((r) => view(r, lang))
+    };
+  };
   return {
     async list(
       query: z.infer<typeof donationsQuerySchema>,
       lang: Lang,
       status: 'active' | 'completed' | null = null
     ) {
-      const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 100);
-      return {
-        items: (await repository.list(status, limit)).map((r) => view(r, lang))
-      };
+      return listItems(query, lang, status);
     },
-    async get(id: number, lang: Lang) {
+    async adminList(
+      query: z.infer<typeof donationsQuerySchema>,
+      lang: Lang,
+      status: 'active' | 'completed' | null = null
+    ) {
+      const result = await listItems(query, lang, status);
+      const items = await Promise.all(
+        result.items.map(async (item) => ({
+          ...item,
+          receipts: (await repository.receipts(item.id)).map(receiptView)
+        }))
+      );
+      return { items };
+    },
+    async get(id: number, lang: Lang, userId?: number) {
       const row = await need(id);
+      const mine = userId === undefined ? [] : await repository.receipts(id, userId);
       return {
         ...view(row, lang),
+        myReceipt: mine.length ? receiptView(mine[0]!) : null,
         updates: (await repository.updates(id)).map(updateView)
       };
+    },
+    async addReceipt(id: number, userId: number, dataUrl: string) {
+      await need(id);
+      const saved = await upload.save(dataUrl);
+      return receiptView(await repository.addReceipt(id, userId, saved.url));
     },
     async create(input: DonationCreate, lang: Lang = 'ar') {
       const row = await repository.create(input);

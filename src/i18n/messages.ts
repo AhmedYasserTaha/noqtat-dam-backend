@@ -98,6 +98,8 @@ const CATALOG: Record<string, Message> = {
   'invalid hospitalName': { code: 'invalid_hospital_name', ar: 'اسم المستشفى مش صالح', en: 'Invalid hospital name' },
   'invalid governorateId': { code: 'invalid_governorate', ar: 'المحافظة مش صالحة', en: 'Invalid governorate' },
   'invalid image url': { code: 'invalid_image_url', ar: 'رابط الصورة لازم يبدأ بـ https', en: 'Image URL must start with https' },
+  'invalid image': { code: 'invalid_image', ar: 'الصورة مش صالحة', en: 'Invalid image' },
+  'image too large': { code: 'image_too_large', ar: 'الصورة كبيرة جدًا (الحد 5 ميجابايت)', en: 'Image is too large (5 MB max)' },
   'invalid goalAmount': { code: 'invalid_goal_amount', ar: 'المبلغ المطلوب مش صالح', en: 'Invalid goal amount' },
   'invalid collectedAmount': { code: 'invalid_collected_amount', ar: 'المبلغ المتجمع مش صالح', en: 'Invalid collected amount' },
   'invalid donorsCount': { code: 'invalid_donors_count', ar: 'عدد المتبرعين مش صالح', en: 'Invalid donors count' },

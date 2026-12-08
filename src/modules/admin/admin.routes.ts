@@ -21,7 +21,8 @@ export function mountAdmin(
   limit: RequestHandler,
   service: AdminService,
   content: ContentService,
-  donations: DonationsService
+  donations: DonationsService,
+  uploadDir: string
 ) {
   const router = express.Router();
   router.use((_req, res, next) => {
@@ -61,7 +62,7 @@ export function mountAdmin(
     res.json(await content.save(String(req.params.slug), contentSchema.parse(req.body)));
   });
   router.get('/donations', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
-    res.json(await donations.list(donationsQuerySchema.parse(req.query), langOf(req)));
+    res.json(await donations.adminList(donationsQuerySchema.parse(req.query), langOf(req)));
   });
   router.post('/donations', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
     res.status(201).json(await donations.create(donationCreateSchema.parse(req.body || {}), langOf(req)));
@@ -95,6 +96,7 @@ export function mountAdmin(
         );
       }
     );
+  app.use('/admin/uploads', express.static(uploadDir));
   app.use('/admin/api', router);
   app.use(
     '/admin',

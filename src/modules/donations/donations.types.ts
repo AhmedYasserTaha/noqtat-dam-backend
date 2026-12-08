@@ -17,6 +17,13 @@ export interface DonationRow {
   created_at: Date;
   updated_at: Date;
 }
+export interface DonationReceiptRow {
+  id: number;
+  donation_id: number;
+  user_id: number;
+  image_url: string;
+  created_at: Date;
+}
 export interface DonationUpdateRow {
   id: number;
   case_id: number;

@@ -1,4 +1,5 @@
 import express from 'express';
+import path from 'node:path';
 import type { Database, Query } from './db/types';
 import { createTransaction } from './db/transaction';
 import { createEvents } from './events';
@@ -52,13 +53,14 @@ import { mountDonations } from './modules/donations/donations.routes';
 import { mountMeta } from './modules/meta/meta.routes';
 import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
+import { createUploadService } from './modules/uploads/uploads.service';
 export interface AppOptions {
   authRateMax?: number;
   push?: PushSender | null;
 }
 export function createApp(pool: Database, options: AppOptions = {}) {
   const app = express();
-  app.use(express.json({ limit: '50kb' }));
+  app.use(express.json({ limit: '8mb' }));
   const q: Query = pool.query.bind(pool);
   const transaction = createTransaction(pool);
   const events = createEvents();
@@ -126,8 +128,11 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   const content = createContentService(createContentRepository(q));
   mountContent(app, content);
   mountMeta(app);
+  const uploadDir =
+    process.env.UPLOAD_DIR || path.join(process.cwd(), 'data', 'uploads');
   const donations = createDonationsService({
     repository: createDonationsRepository(q),
+    upload: createUploadService(uploadDir),
     announce: async (donation) => {
       await notifications.notify(await users.notifiableIds(), {
         type: 'new_donation',
@@ -151,7 +156,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     rateLimit({ windowMs: 15 * 60 * 1000, max: options.authRateMax ?? 10 }),
     createAdminService(createAdminRepository(users, requests, posts), users),
     content,
-    donations
+    donations,
+    uploadDir
   );
   mountHome(app, auth, createHomeService(requests, posts, notifications));
   app.use((req, res) => {
