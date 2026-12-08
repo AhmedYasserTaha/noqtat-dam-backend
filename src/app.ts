@@ -51,6 +51,7 @@ import { createDonationsRepository } from './modules/donations/donations.reposit
 import { createDonationsService } from './modules/donations/donations.service';
 import { mountDonations } from './modules/donations/donations.routes';
 import { mountMeta } from './modules/meta/meta.routes';
+import { createAppConfigService } from './modules/app-config/app-config.service';
 import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
 import { createUploadService } from './modules/uploads/uploads.service';
@@ -127,7 +128,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   mountLocations(app);
   const content = createContentService(createContentRepository(q));
   mountContent(app, content);
-  mountMeta(app);
+  const appConfig = createAppConfigService(q);
+  mountMeta(app, appConfig);
   const uploadDir =
     process.env.UPLOAD_DIR || path.join(process.cwd(), 'data', 'uploads');
   const donations = createDonationsService({
@@ -157,7 +159,16 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     createAdminService(createAdminRepository(users, requests, posts), users),
     content,
     donations,
-    uploadDir
+    uploadDir,
+    {
+      appConfig,
+      deleteUser: async (id) => {
+        const existing = await users.find(id);
+        if (!existing) return false;
+        await users.remove(id);
+        return true;
+      }
+    }
   );
   mountHome(app, auth, createHomeService());
   app.use((req, res) => {

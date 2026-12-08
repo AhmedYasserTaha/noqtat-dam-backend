@@ -20,10 +20,37 @@ function verifyPassword(password: string, stored: string) {
 
 function signToken(userId: number, version = 0) {
   return jwt.sign(
-    { sub: String(userId), ver: version },
+    { sub: String(userId), ver: version, typ: 'access' },
     process.env.JWT_SECRET!,
-    { expiresIn: '30d' }
+    {
+      expiresIn: (process.env.ACCESS_TOKEN_TTL || '15m') as jwt.SignOptions['expiresIn']
+    }
   );
+}
+
+function signRefreshToken(userId: number, version = 0) {
+  return jwt.sign(
+    { sub: String(userId), ver: version, typ: 'refresh' },
+    process.env.JWT_SECRET!,
+    {
+      expiresIn: (process.env.REFRESH_TOKEN_TTL || '30d') as jwt.SignOptions['expiresIn']
+    }
+  );
+}
+
+function verifyRefreshToken(
+  token: string
+): { userId: number; version: number } | null {
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!);
+    if (typeof decoded === 'string' || decoded.typ !== 'refresh') return null;
+    const userId = Number(decoded.sub);
+    const version = Number(decoded.ver);
+    if (!Number.isInteger(userId) || !Number.isInteger(version)) return null;
+    return { userId, version };
+  } catch {
+    return null;
+  }
 }
 
 function signAdminToken(username: string) {
@@ -68,7 +95,8 @@ function authRequired(users: {
       let payload: jwt.JwtPayload;
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET!);
-        if (typeof decoded === 'string') throw new Error('invalid token');
+        if (typeof decoded === 'string' || decoded.typ === 'refresh')
+          throw new Error('invalid token');
         payload = decoded;
       } catch {
         return res.status(401).json(errorBody('invalid token', 401, langOf(req)));
@@ -112,6 +140,8 @@ export {
   hashPassword,
   verifyPassword,
   signToken,
+  signRefreshToken,
+  verifyRefreshToken,
   signAdminToken,
   verifyAdminToken,
   normalizePhone,

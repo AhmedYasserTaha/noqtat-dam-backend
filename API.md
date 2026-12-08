@@ -7,8 +7,9 @@
 
 ## Auth
 
-`POST /auth/register` `{ name, phone, password, bloodType, governorateId?, districtId? }` -> 201 `{ token, user }` (409 لو الرقم مسجل)
-`POST /auth/login` `{ phone, password }` -> `{ token, user }`
+`POST /auth/register` `{ name, phone, password, bloodType, governorateId?, districtId? }` -> 201 `{ token, refreshToken, user }` (409 لو الرقم مسجل)
+`POST /auth/login` `{ phone, password }` -> `{ token, refreshToken, user }`
+`POST /auth/refresh` `{ refreshToken }` -> `{ token, refreshToken, user }` (يجدد الـ access token عند انتهائه؛ يُلغى تلقائيًا عند تغيير كلمة السر أو حذف الحساب)
 `POST /auth/forgot-password` `{ phone }` -> `{ ok: true }` دايمًا. بيولّد كود 6 أرقام صالح 10 دقايق. **تجريبي:** مفيش SMS حقيقي، الكود بيتكتب في لوج السيرفر بس (ومش بيتبعت في production).
 `POST /auth/reset-password` `{ phone, code, newPassword }` -> `{ ok: true }` (5 محاولات للكود)
 
@@ -219,4 +220,11 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 - `POST /donations/:id/updates` `{ text }`
 - `DELETE /donations/:id`
 
-بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 010). الصور المرفوعة بتتخزن في `data/uploads` أو في المسار من `UPLOAD_DIR`.
+بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 011). الصور المرفوعة بتتخزن في `data/uploads` أو في المسار من `UPLOAD_DIR`.
+
+## التحديث الإجباري (Force Update) وحذف الحساب للأدمن
+
+- `GET /force-update?version=1.0.0&platform=android|ios` (عام) -> `{ platform, minVersion, latestVersion, android: { minVersion, latestVersion, url }, ios: { minVersion, latestVersion, url }, forceUpdate, updateRequired, updateUrl: { android, ios }, storeUrl, message: { ar, en }, localizedMessage }`.
+- `GET /admin/api/force-update` و`PUT /admin/api/force-update` (أدمن) لتعديل إصدارات Android (`androidMinVersion`, `androidLatestVersion`) وإصدارات iOS (`iosMinVersion`, `iosLatestVersion`) وتفعيل/تعطيل التحديث الإجباري وروابط المتجر.
+- `DELETE /profile` لحذف حساب المستخدم الحالي وكل بياناته (ويُبطل كل الـ access وrefresh tokens).
+- `DELETE /admin/api/users/:id` (أدمن) لحذف حساب مستخدم من لوحة الإدارة.

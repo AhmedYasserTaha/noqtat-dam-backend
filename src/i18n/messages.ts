@@ -64,6 +64,8 @@ const CATALOG: Record<string, Message> = {
   'invalid status': { code: 'invalid_status', ar: 'الحالة مش صالحة', en: 'Invalid status' },
   'invalid tab': { code: 'invalid_tab', ar: 'التبويب مش صالح', en: 'Invalid tab' },
   'invalid token': { code: 'invalid_token', ar: 'الجلسة مش صالحة، سجّل دخول تاني', en: 'Invalid session, please sign in again' },
+  'invalid refresh token': { code: 'invalid_refresh_token', ar: 'رمز التحديث مش صالح، سجّل دخول تاني', en: 'Invalid refresh token, please sign in again' },
+  'invalid version': { code: 'invalid_version', ar: 'رقم الإصدار مش صالح', en: 'Invalid version' },
   'invalid urgency': { code: 'invalid_urgency', ar: 'درجة الاستعجال مش صالحة', en: 'Invalid urgency' },
   'missing token': { code: 'missing_token', ar: 'سجّل دخول الأول', en: 'Please sign in first' },
   'name is required': { code: 'name_required', ar: 'اكتب الاسم', en: 'Name is required' },

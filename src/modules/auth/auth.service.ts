@@ -2,7 +2,13 @@ import crypto from 'node:crypto';
 import type { AuthRepository } from './auth.repository';
 import type { UsersService } from '../users/users.service';
 import type { Transaction } from '../../db/types';
-import { hashPassword, verifyPassword, signToken } from './security';
+import {
+  hashPassword,
+  verifyPassword,
+  signToken,
+  signRefreshToken,
+  verifyRefreshToken
+} from './security';
 import { publicUser } from '../../shared/serializers';
 import locations = require('../locations/service');
 import { sendSms } from '../../services/sms';
@@ -38,6 +44,7 @@ export function createAuthService(
         });
         return {
           token: signToken(user.id, user.token_version),
+          refreshToken: signRefreshToken(user.id, user.token_version),
           user: publicUser(user)
         };
       } catch (error) {
@@ -57,6 +64,19 @@ export function createAuthService(
         throw new UnauthorizedError('wrong phone or password');
       return {
         token: signToken(user.id, user.token_version),
+        refreshToken: signRefreshToken(user.id, user.token_version),
+        user: publicUser(user)
+      };
+    },
+    async refresh(refreshToken: string) {
+      const payload = verifyRefreshToken(refreshToken);
+      if (!payload) throw new UnauthorizedError('invalid refresh token');
+      const user = await dependencies.users.find(payload.userId);
+      if (!user || user.token_version !== payload.version)
+        throw new UnauthorizedError('invalid refresh token');
+      return {
+        token: signToken(user.id, user.token_version),
+        refreshToken: signRefreshToken(user.id, user.token_version),
         user: publicUser(user)
       };
     },

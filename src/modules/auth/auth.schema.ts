@@ -38,6 +38,13 @@ export const resetSchema = z.object({
     ),
   newPassword: password
 });
+export const refreshSchema = z.object({
+  refreshToken: z
+    .string({ error: 'invalid refresh token' })
+    .trim()
+    .min(1, 'invalid refresh token')
+});
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ResetInput = z.infer<typeof resetSchema>;
+export type RefreshInput = z.infer<typeof refreshSchema>;

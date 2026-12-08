@@ -17,6 +17,11 @@ import {
 import { langOf } from '../../i18n/messages';
 import { verifyAdminToken } from '../auth/security';
 import type { UserRow } from '../users/users.types';
+import {
+  appConfigUpdateSchema,
+  type AppConfigService
+} from '../app-config/app-config.service';
+import { NotFoundError } from '../../errors';
 export function mountAdmin(
   app: Express,
   auth: RequestHandler,
@@ -24,7 +29,11 @@ export function mountAdmin(
   service: AdminService,
   content: ContentService,
   donations: DonationsService,
-  uploadDir: string
+  uploadDir: string,
+  options?: {
+    appConfig?: AppConfigService;
+    deleteUser?: (id: number) => Promise<boolean>;
+  }
 ) {
   const router = express.Router();
   router.use((_req, res, next) => {
@@ -73,6 +82,30 @@ export function mountAdmin(
   router.get('/stats', async (_req, res) => {
     res.json(await service.stats());
   });
+  if (options?.appConfig) {
+    const cfg = options.appConfig;
+    router.get('/force-update', async (_req, res) => {
+      res.json(await cfg.get());
+    });
+    router.put('/force-update', async (req, res) => {
+      res.json(await cfg.update(appConfigUpdateSchema.parse(req.body || {})));
+    });
+    router.get('/app-config', async (_req, res) => {
+      res.json(await cfg.get());
+    });
+    router.put('/app-config', async (req, res) => {
+      res.json(await cfg.update(appConfigUpdateSchema.parse(req.body || {})));
+    });
+  }
+  if (options?.deleteUser) {
+    const removeUser = options.deleteUser;
+    router.delete('/users/:id', async (req, res) => {
+      const id = donationIdSchema.parse(req.params).id;
+      const deleted = await removeUser(id);
+      if (!deleted) throw new NotFoundError('unknown user');
+      res.json({ ok: true });
+    });
+  }
   router.get('/content/:slug', async (req, res) => {
     res.json(await content.read(String(req.params.slug)));
   });

@@ -478,3 +478,145 @@ test('admin dashboard login works with default admin / 123456 credentials', asyn
     await api.close();
   }
 });
+
+test('refresh token rotates session, rejects refresh token on protected routes, and revokes on delete account', async () => {
+  const api = await start();
+  try {
+    const reg = await user(api, '01055551111');
+    assert.ok(reg.token);
+    assert.ok(reg.refreshToken);
+
+    // Refresh token cannot be used as Bearer access token
+    const asAccess = await api.get('/profile', undefined, reg.refreshToken);
+    assert.equal(asAccess.status, 401);
+
+    // POST /auth/refresh issues new access & refresh tokens
+    const refreshed = await api.post('/auth/refresh', {
+      refreshToken: reg.refreshToken
+    });
+    assert.equal(refreshed.status, 200);
+    const body = await refreshed.json();
+    assert.ok(body.token);
+    assert.ok(body.refreshToken);
+    assert.equal(body.user.id, reg.user.id);
+
+    // New access token works
+    const prof = await api.get('/profile', undefined, body.token);
+    assert.equal(prof.status, 200);
+
+    // Deleting account invalidates refresh token
+    const del = await fetch(
+      (await api.get('/profile', undefined, body.token)).url,
+      {
+        method: 'DELETE',
+        headers: { authorization: 'Bearer ' + body.token }
+      }
+    );
+    assert.equal(del.status, 200);
+
+    const afterDelete = await api.post('/auth/refresh', {
+      refreshToken: body.refreshToken
+    });
+    assert.equal(afterDelete.status, 401);
+  } finally {
+    await api.close();
+  }
+});
+
+test('force update app-config endpoint and admin management + admin delete user', async () => {
+  const api = await start();
+  try {
+    const u = await user(api, '01055552222');
+    const login = await (
+      await api.post('/admin/api/login', {
+        username: 'admin',
+        password: '123456'
+      })
+    ).json();
+
+    // Default config: no update required for 1.0.0
+    const def = await (
+      await api.get('/force-update?version=1.0.0&platform=android')
+    ).json();
+    assert.equal(def.updateRequired, false);
+    assert.equal(def.minVersion, '1.0.0');
+
+    // Admin sets different versions for Android vs iOS
+    const updatedRes = await fetch(
+      (await api.get('/admin/api/force-update', undefined, login.token)).url,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Bearer ' + login.token
+        },
+        body: JSON.stringify({
+          androidMinVersion: '1.2.0',
+          androidLatestVersion: '1.3.0',
+          iosMinVersion: '1.0.0',
+          iosLatestVersion: '1.0.0',
+          forceUpdate: true,
+          androidUrl: 'https://play.google.com/store/apps/details?id=com.damy',
+          iosUrl: 'https://apps.apple.com/app/id123'
+        })
+      }
+    );
+    assert.equal(updatedRes.status, 200);
+
+    const oldAndroid = await (
+      await api.get('/force-update?version=1.0.0&platform=android')
+    ).json();
+    assert.equal(oldAndroid.updateRequired, true);
+    assert.equal(oldAndroid.minVersion, '1.2.0');
+    assert.equal(
+      oldAndroid.storeUrl,
+      'https://play.google.com/store/apps/details?id=com.damy'
+    );
+
+    // Same version 1.0.0 on iOS does NOT require update because iOS min/latest is 1.0.0
+    const okIos = await (
+      await api.get('/force-update?version=1.0.0&platform=ios')
+    ).json();
+    assert.equal(okIos.updateRequired, false);
+    assert.equal(okIos.updateAvailable, false);
+    assert.equal(okIos.minVersion, '1.0.0');
+    assert.equal(okIos.storeUrl, 'https://apps.apple.com/app/id123');
+
+    // Optional update: newer latestVersion with forceUpdate=false -> updateAvailable=true, updateRequired=false
+    await fetch(
+      (await api.get('/admin/api/force-update', undefined, login.token)).url,
+      {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Bearer ' + login.token
+        },
+        body: JSON.stringify({
+          androidMinVersion: '1.0.0',
+          androidLatestVersion: '1.5.0',
+          forceUpdate: false
+        })
+      }
+    );
+    const optionalAndroid = await (
+      await api.get('/force-update?version=1.0.0&platform=android')
+    ).json();
+    assert.equal(optionalAndroid.updateRequired, false);
+    assert.equal(optionalAndroid.updateAvailable, true);
+
+    // Admin can delete user account
+    const baseUrl = (await api.get('/meta/labels')).url.replace(
+      '/meta/labels',
+      ''
+    );
+    const delUser = await fetch(baseUrl + '/admin/api/users/' + u.user.id, {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer ' + login.token }
+    });
+    assert.equal(delUser.status, 200);
+    const afterDel = await api.get('/profile', undefined, u.token);
+    assert.equal(afterDel.status, 401);
+  } finally {
+    await api.close();
+  }
+});

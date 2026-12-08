@@ -5,7 +5,8 @@ import {
   registerSchema,
   loginSchema,
   forgotSchema,
-  resetSchema
+  resetSchema,
+  refreshSchema
 } from './auth.schema';
 export function mountAuth(
   app: Express,
@@ -32,6 +33,18 @@ export function mountAuth(
       res
     ) => {
       res.json(await service.login(loginSchema.parse(req.body || {})));
+    }
+  );
+  app.post(
+    '/auth/refresh',
+    limit,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      res.json(
+        await service.refresh(refreshSchema.parse(req.body || {}).refreshToken)
+      );
     }
   );
   app.post(

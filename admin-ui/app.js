@@ -6,7 +6,7 @@ let history = [];
 let nextBefore = null;
 let generation = 0;
 let busy = false;
-const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع' };
+const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع', 'app-config': 'التحديث الإجباري' };
 const labels = { id: 'المعرّف', name: 'الاسم', phone: 'الموبايل', blood_type: 'فصيلة الدم', governorate_id: 'كود المحافظة', district_id: 'كود المركز', is_available: 'متاح للتبرع', donations_count: 'عدد التبرعات المبلّغ عنها', created_at: 'تاريخ الإنشاء', author_id: 'معرّف صاحب المنشور', author_name: 'صاحب المنشور', type: 'النوع', text: 'المحتوى', bags_needed: 'الأكياس المطلوبة', bags_collected: 'الأكياس المجمّعة', hospital_name: 'المستشفى', urgency: 'الاستعجال', deadline: 'الموعد النهائي', contact_phone: 'رقم التواصل', notes: 'ملاحظات', status: 'الحالة', is_verified: 'موثّق' };
 const translations = { open: 'مفتوح', fulfilled: 'مكتمل', cancelled: 'ملغي', expired: 'منتهي', critical: 'عاجل جدًا', within_24h: 'خلال 24 ساعة', scheduled: 'بموعد', blood_request: 'طلب دم', normal: 'منشور' };
 const icons = {
@@ -39,8 +39,8 @@ function logout() {
   $('details-content').replaceChildren();
   $('details').close();
 }
-async function api(path, body) {
-  const res = await fetch('/admin/api' + path, { method: body ? 'POST' : 'GET', headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+async function api(path, body, method) {
+  const res = await fetch('/admin/api' + path, { method: method || (body ? 'POST' : 'GET'), headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   if (!res.ok) {
     if ((res.status === 401 || res.status === 403) && path !== '/login') logout();
     const messages = { 400: 'راجع البيانات المدخلة.', 401: 'اسم المستخدم أو كلمة المرور غير صحيحة.', 403: 'الحساب غير مصرح له بالإدارة.', 429: 'محاولات كتير. حاول بعد ربع ساعة.' };
@@ -83,6 +83,20 @@ async function load() {
       $('pulse-fulfilled').textContent = data.fulfilled.toLocaleString('ar-EG');
       $('pulse-message').textContent = !total ? 'لا توجد طلبات دم مسجلة حتى الآن.' : rate >= 80 ? 'أداء ممتاز — معظم الطلبات تم تأمينها بنجاح.' : rate >= 50 ? 'أداء جيد — استمر في متابعة الطلبات المفتوحة.' : 'محتاجين دفعة — راجع الطلبات المفتوحة أولًا.';
       $('updated').textContent = new Date().toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+    } else if (view === 'app-config') {
+      const cfg = await api('/force-update');
+      if (current !== generation) return;
+      $('cfg-android-min').value = cfg.android?.minVersion || cfg.minVersion || '1.0.0';
+      $('cfg-android-latest').value = cfg.android?.latestVersion || cfg.latestVersion || '1.0.0';
+      $('cfg-ios-min').value = cfg.ios?.minVersion || cfg.minVersion || '1.0.0';
+      $('cfg-ios-latest').value = cfg.ios?.latestVersion || cfg.latestVersion || '1.0.0';
+      $('cfg-force-update').checked = Boolean(cfg.forceUpdate);
+      $('cfg-android-url').value = cfg.android?.url || cfg.updateUrl?.android || '';
+      $('cfg-ios-url').value = cfg.ios?.url || cfg.updateUrl?.ios || '';
+      $('cfg-message-ar').value = cfg.message?.ar || '';
+      $('cfg-message-en').value = cfg.message?.en || '';
+      $('config-status').textContent = '';
+      $('config-status').className = '';
     } else {
       const params = new URLSearchParams({ search: $('search').value.trim() }); if (cursor) params.set('before', cursor);
       if (view === 'requests') params.set('status', $('request-status').value);
@@ -109,7 +123,9 @@ async function openDashboard() {
 function selectView(name) {
   view = name; cursor = null; history = []; nextBefore = null; $('search').value = ''; $('page-title').textContent = names[name];
   document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
-  $('overview').hidden = name !== 'overview'; $('listing').hidden = name === 'overview';
+  $('overview').hidden = name !== 'overview';
+  $('app-config').hidden = name !== 'app-config';
+  $('listing').hidden = name === 'overview' || name === 'app-config';
   $('request-filter').hidden = name !== 'requests';
   $('request-status').value = 'all';
   $('search').placeholder = name === 'users' ? 'بحث بالاسم أو رقم الموبايل' : name === 'requests' ? 'بحث بالمستشفى أو اسم صاحب الطلب' : 'بحث بالمحتوى أو اسم الكاتب';
@@ -130,4 +146,32 @@ $('search-form').onsubmit = (event) => { event.preventDefault(); cursor = null; 
 $('next').onclick = () => { if (!busy && nextBefore) { history.push(cursor); cursor = nextBefore; load(); } };
 $('previous').onclick = () => { if (!busy && history.length) { cursor = history.pop(); load(); } };
 $('close-details').onclick = () => $('details').close();
+$('config-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const btn = $('cfg-save');
+  const statusEl = $('config-status');
+  btn.disabled = true;
+  statusEl.textContent = '';
+  statusEl.className = '';
+  try {
+    await api('/force-update', {
+      androidMinVersion: $('cfg-android-min').value.trim(),
+      androidLatestVersion: $('cfg-android-latest').value.trim(),
+      iosMinVersion: $('cfg-ios-min').value.trim(),
+      iosLatestVersion: $('cfg-ios-latest').value.trim(),
+      forceUpdate: $('cfg-force-update').checked,
+      androidUrl: $('cfg-android-url').value.trim(),
+      iosUrl: $('cfg-ios-url').value.trim(),
+      messageAr: $('cfg-message-ar').value.trim(),
+      messageEn: $('cfg-message-en').value.trim()
+    }, 'PUT');
+    statusEl.textContent = 'تم حفظ إعدادات التحديث الإجباري بنجاح.';
+    statusEl.className = 'ok';
+  } catch (err) {
+    statusEl.textContent = err.message;
+    statusEl.className = 'err';
+  } finally {
+    btn.disabled = false;
+  }
+};
 if (token) openDashboard().catch(() => logout());
