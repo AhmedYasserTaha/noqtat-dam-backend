@@ -109,7 +109,11 @@ const CATALOG: Record<string, Message> = {
   'invalid transfer details': { code: 'invalid_transfer_details', ar: 'بيانات التحويل مش صالحة', en: 'Invalid transfer details' },
   'invalid transferType': { code: 'invalid_transfer_type', ar: 'نوع الحساب مش صالح', en: 'Invalid transfer type' },
   'invalid update text': { code: 'invalid_update_text', ar: 'نص التحديث مش صالح', en: 'Invalid update text' },
+  'invalid showInTicker': { code: 'invalid_show_in_ticker', ar: 'خيار الظهور في شريط المتبرعين مش صالح', en: 'Invalid ticker visibility value' },
   'invalid id': { code: 'invalid_id', ar: 'المعرّف مش صالح', en: 'Invalid id' },
+  'invalid ticker enabled': { code: 'invalid_ticker_enabled', ar: 'حالة شريط المتبرعين مش صالحة', en: 'Invalid ticker enabled value' },
+  'invalid ticker limit': { code: 'invalid_ticker_limit', ar: 'عدد عناصر شريط المتبرعين لازم يكون من 1 لـ 25', en: 'Ticker limit must be between 1 and 25' },
+  'invalid ticker source': { code: 'invalid_ticker_source', ar: 'مصدر شريط المتبرعين مش صالح', en: 'Invalid ticker source' },
   'route not found': { code: 'route_not_found', ar: 'العنوان ده مش موجود', en: 'Route not found' }
 };
 

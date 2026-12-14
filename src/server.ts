@@ -29,6 +29,6 @@ export async function main() {
 }
 if (require.main === module)
   main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(error instanceof Error ? error.message || error : String(error));
     process.exit(1);
   });

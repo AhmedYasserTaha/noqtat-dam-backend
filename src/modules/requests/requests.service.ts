@@ -40,6 +40,7 @@ export interface RequestDependencies {
   hiddenIds(userId: number): Promise<number[]>;
   removeReports(id: number, query: Query): Promise<void>;
   removeNotifications(id: number, query: Query): Promise<void>;
+  invalidateTicker?: () => void;
 }
 export function createRequestsService(deps: RequestDependencies) {
   const { repository: r, users, transaction, events } = deps;
@@ -424,16 +425,23 @@ export function createRequestsService(deps: RequestDependencies) {
       events.emit('request.pledged', event(row, user));
       return get(row.id, user);
     },
-    async changePledge(id: string, status: string, user: UserRow) {
+    async changePledge(
+      id: string,
+      status: string,
+      user: UserRow,
+      showInTicker?: boolean
+    ) {
       const row = await requireRequest(id);
       if (
         !(await transaction((query) =>
-          r.changePledge(row.id, user.id, status, query)
+          r.changePledge(row.id, user.id, status, showInTicker, query)
         ))
       )
         throw new ConflictError('no active pledge');
-      if (status === 'donated')
+      if (status === 'donated') {
         events.emit('request.donated', event(row, user));
+        deps.invalidateTicker?.();
+      }
       return get(row.id, user);
     }
   };

@@ -1,4 +1,4 @@
-import type { Request as HttpRequest } from 'express';
+﻿import type { Request as HttpRequest } from 'express';
 import express from 'express';
 import path from 'node:path';
 import type { Express, RequestHandler } from 'express';
@@ -21,6 +21,8 @@ import {
   appConfigUpdateSchema,
   type AppConfigService
 } from '../app-config/app-config.service';
+import { z } from 'zod';
+import type { TickerSettingsService } from '../donations/ticker-settings.service';
 import {
   districtCreateSchema,
   districtUpdateSchema,
@@ -45,6 +47,8 @@ export function mountAdmin(
     appConfig?: AppConfigService;
     locations?: LocationsService;
     hospitals?: HospitalsService;
+    tickerSettings?: TickerSettingsService;
+    invalidateTicker?: () => void;
     deleteUser?: (id: number) => Promise<boolean>;
   }
 ) {
@@ -108,6 +112,23 @@ export function mountAdmin(
     });
     router.put('/app-config', async (req, res) => {
       res.json(await cfg.update(appConfigUpdateSchema.parse(req.body || {})));
+    });
+  }
+  if (options?.tickerSettings) {
+    const ticker = options.tickerSettings;
+    const tickerSchema = z.object({
+      enabled: z.boolean({ error: 'invalid ticker enabled' }).optional(),
+      limit: z.number({ error: 'invalid ticker limit' }).int('invalid ticker limit').min(1, 'invalid ticker limit').max(25, 'invalid ticker limit').optional(),
+      source: z.enum(['all', 'pledges', 'donations'], { error: 'invalid ticker source' }).optional()
+    }).refine((v) => v.enabled !== undefined || v.limit !== undefined || v.source !== undefined, { message: 'nothing to update' });
+    router.get('/ticker-settings', async (_req, res) => {
+      res.json(await ticker.get());
+    });
+    router.patch('/ticker-settings', async (req, res) => {
+      const body = tickerSchema.parse(req.body || {});
+      const saved = await ticker.update(body);
+      options.invalidateTicker?.();
+      res.json(saved);
     });
   }
   if (options?.locations) {
@@ -251,3 +272,4 @@ export function mountAdmin(
     express.static(path.join(__dirname, '../../../admin-ui'))
   );
 }
+

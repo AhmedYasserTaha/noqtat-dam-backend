@@ -12,6 +12,7 @@ export interface DonationRow {
   transfer_label: string | null;
   transfer_number: string | null;
   transfer_type: 'bank' | 'vodafone_cash' | 'instapay';
+  show_in_ticker: boolean;
   status: 'active' | 'completed';
   completed_at: Date | null;
   created_at: Date;

@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import path from 'node:path';
 import type { Database, Query } from './db/types';
 import { createTransaction } from './db/transaction';
@@ -50,6 +50,8 @@ import { createContentService } from './modules/content/content.service';
 import { createContentRepository } from './modules/content/content.repository';
 import { createDonationsRepository } from './modules/donations/donations.repository';
 import { createDonationsService } from './modules/donations/donations.service';
+import { createTickerService } from './modules/donations/ticker.service';
+import { createTickerSettingsService } from './modules/donations/ticker-settings.service';
 import { mountDonations } from './modules/donations/donations.routes';
 import { mountMeta } from './modules/meta/meta.routes';
 import { createAppConfigService } from './modules/app-config/app-config.service';
@@ -67,6 +69,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   const transaction = createTransaction(pool);
   const events = createEvents();
   app.locals.settle = events.settle;
+  const tickerSettings = createTickerSettingsService(q);
+  const ticker = createTickerService(q, tickerSettings);
   let requests: RequestsService;
   let posts: PostsService;
   let authentication: AuthService;
@@ -104,7 +108,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     transaction,
     hiddenIds: reports.hiddenIds,
     removeReports: reports.removeForPost,
-    removeNotifications: notifications.removeForPost
+    removeNotifications: notifications.removeForPost,
+    invalidateTicker: ticker.invalidate
   });
   posts = createPostsService({
     repository: createPostsRepository(q),
@@ -138,17 +143,18 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   const donations = createDonationsService({
     repository: createDonationsRepository(q),
     upload: createUploadService(uploadDir),
+    onTickerChange: ticker.invalidate,
     announce: async (donation) => {
       await notifications.notify(await users.notifiableIds(), {
         type: 'new_donation',
         postId: null,
         params: { key: 'new_donation', donationTitle: donation.title, hospitalName: donation.hospital_name },
-        title: 'حالة تبرع جديدة: ' + donation.title,
-        body: donation.hospital_name + '. افتح تبويب «تبرعات» لمعرفة التفاصيل.'
+        title: 'ط­ط§ظ„ط© طھط¨ط±ط¹ ط¬ط¯ظٹط¯ط©: ' + donation.title,
+        body: donation.hospital_name + '. ط§ظپطھط­ طھط¨ظˆظٹط¨ آ«طھط¨ط±ط¹ط§طھآ» ظ„ظ…ط¹ط±ظپط© ط§ظ„طھظپط§طµظٹظ„.'
       });
     }
   });
-  mountDonations(app, auth, donations);
+  mountDonations(app, auth, donations, ticker);
   mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users, (id) => notifications.unread(id));
   mountRequests(app, auth, requests);
@@ -167,6 +173,8 @@ export function createApp(pool: Database, options: AppOptions = {}) {
       appConfig,
       locations: locationsService,
       hospitals,
+      tickerSettings,
+      invalidateTicker: ticker.invalidate,
       deleteUser: async (id) => {
         const existing = await users.find(id);
         if (!existing) return false;
@@ -182,3 +190,4 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   app.use(errorHandler);
   return app;
 }
+

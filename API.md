@@ -210,8 +210,9 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 - `GET /donations?lang=ar|en&page=&limit=&before=` يرجّع `{ items: [...], nextBefore, pagination: { page, limit, total, pages } }`. الترتيب بالـ id الأحدث أولًا، والصفحة التالية بـ `page=` أو `before=nextBefore`. أقصى عدد 100 (الافتراضي 20).
 - `GET /donations/:id` نفس الحقول + `updates: [{ id, text, createdAt }]` و`myReceipt` (آخر إيصال رفعه المستخدم الحالي، أو `null`).
 - `POST /donations/:id/receipt` `{ dataUrl }` (صورة `data:image/(png|jpeg|webp);base64,...` حتى 5MB) -> `{ id, imageUrl, createdAt }`. المتبرع بيرفع إيصال التحويل من التطبيق، والصورة بتتserve من `/admin/uploads/<name>`.
+- `GET /donations/recent-ticker?limit=` (محتاج تسجيل دخول) -> `{ items: [...] }`. شريط آخر المتبرعين: إقرارات التبرع المؤكدة (`pledges.status = 'donated'`) الأحدث أولًا، 15 عنصر افتراضيًا و`limit` يتقصّ على 25. كل عنصر `{ id, donorName, bloodType, city, donatedAt }` فقط: `donorName` بالاسم الأول والحرف الأخير من اسم العائلة (أو `متبرع كريم` لو الاسم مفقود/مجهول)، و`city` من المحافظة/المركز بلغة الطلب، و`donatedAt` ISO 8601. مفيش رقم موبايل أو إيميل أو بيانات حساسة. النتائج مخزّنة في الذاكرة 60 ثانية، والكاش يتمسح عند إقرار تبرع جديد أو إنشاء/اكتمال حالة تبرع. المتبرع يقدر يخفي نفسه بـ `PATCH /requests/:id/pledge` `{ status: 'donated', showInTicker: false }` (الافتراضي `true`).
 
-حقول الحالة: `id, title, description, hospitalName, governorateId, governorateName, imageUrl, reportImageUrl, goalAmount, collectedAmount, donorsCount, transferType, transferLabel, transferNumber, status ('active'|'completed'), completedAt, createdAt`. المبالغ أرقام صحيحة بالجنيه. الصور روابط https. `transferType` واحد من `bank` (حساب بنكي، القيمة الافتراضية للحالات القديمة) أو `vodafone_cash` أو `instapay`؛ التطبيق بيعرض اسم الوسيلة قبل بيانات التحويل.
+حقول الحالة: `id, title, description, hospitalName, governorateId, governorateName, imageUrl, reportImageUrl, goalAmount, collectedAmount, donorsCount, transferType, transferLabel, transferNumber, showInTicker, status ('active'|'completed'), completedAt, createdAt`. `showInTicker` اختياري في الإنشاء/التعديل (الافتراضي `true`) ومبيكسرش العملاء القدام. المبالغ أرقام صحيحة بالجنيه. الصور روابط https. `transferType` واحد من `bank` (حساب بنكي، القيمة الافتراضية للحالات القديمة) أو `vodafone_cash` أو `instapay`؛ التطبيق بيعرض اسم الوسيلة قبل بيانات التحويل.
 
 مسارات الأدمن (`ADMIN_USER_IDS`) تحت `/admin/api`:
 - `GET /donations`, `GET /donations/:id`
@@ -220,7 +221,7 @@ GET /meta/labels?lang=en -> { "lang": "en", "labels": { "requestStatus": { "open
 - `POST /donations/:id/updates` `{ text }`
 - `DELETE /donations/:id`
 
-بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 011). الصور المرفوعة بتتخزن في `data/uploads` أو في المسار من `UPLOAD_DIR`.
+بعد السحب شغّل `npm run build && npm run migrate` (الـ migrations لحد رقم 014؛ الجديد `014_ticker_privacy.sql` بيضيف `show_in_ticker` لـ `pledges` و`donation_cases` بالقيمة الافتراضية `true`). الصور المرفوعة بتتخزن في `data/uploads` أو في المسار من `UPLOAD_DIR`.
 
 ## التحديث الإجباري (Force Update) وحذف الحساب للأدمن
 

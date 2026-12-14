@@ -135,11 +135,13 @@ export function mountRequests(
       req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
       res
     ) => {
+      const body = pledgeSchema.parse(req.body || {});
       res.json(
         await service.changePledge(
           idSchema.parse(req.params).id,
-          pledgeSchema.parse(req.body || {}).status,
-          req.user
+          body.status,
+          req.user,
+          body.showInTicker
         )
       );
     }

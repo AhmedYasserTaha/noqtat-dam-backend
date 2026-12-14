@@ -24,6 +24,7 @@ export interface PledgeRow {
   post_id: number;
   donor_id: number;
   status: string;
+  show_in_ticker: boolean;
   created_at: Date;
   updated_at: Date;
 }

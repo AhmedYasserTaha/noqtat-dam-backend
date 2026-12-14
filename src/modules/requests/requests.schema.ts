@@ -108,7 +108,8 @@ export const idSchema = z.object({ id: z.string() });
 export const pledgeSchema = z.object({
   status: z.enum(['donated', 'cancelled'], {
     error: 'status must be donated or cancelled'
-  })
+  }),
+  showInTicker: z.boolean({ error: 'invalid showInTicker' }).optional()
 });
 export type RequestBody = z.infer<typeof requestBodySchema>;
 export type RequestUpdate = z.infer<typeof requestUpdateSchema>;

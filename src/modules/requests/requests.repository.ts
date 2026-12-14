@@ -354,12 +354,18 @@ export function createRequestsRepository(q: Query) {
           [id, userId]
         );
     },
-    async changePledge(id: number, userId: number, status: string, query = q) {
+    async changePledge(
+      id: number,
+      userId: number,
+      status: string,
+      showInTicker?: boolean,
+      query = q
+    ) {
       return (
         (
           await query<{ donor_id: number }>(
-            "UPDATE pledges SET status = $1, updated_at = now() WHERE post_id = $2 AND donor_id = $3 AND status = 'on_the_way' RETURNING donor_id",
-            [status, id, userId]
+            "UPDATE pledges SET status = $1, show_in_ticker = COALESCE($4, show_in_ticker), updated_at = now() WHERE post_id = $2 AND donor_id = $3 AND status = 'on_the_way' RETURNING donor_id",
+            [status, id, userId, showInTicker ?? null]
           )
         ).rows.length > 0
       );

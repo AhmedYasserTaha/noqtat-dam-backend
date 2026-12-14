@@ -49,6 +49,7 @@
       <a href="/admin/content.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
       <button data-view="locations"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span>المحافظات والمستشفيات</span></button>
       <button data-view="app-config"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><span>التحديث الإجباري</span></button>
+      <button data-view="ticker-settings"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/><circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span><span>شريط المتبرعين</span></button>
     </nav>
     <div class="aside-bottom">
       <div class="admin-chip"><span class="avatar" id="admin-avatar">♥</span><span class="admin-meta"><small>مسجّل الدخول</small><strong id="admin-name"></strong></span></div>
@@ -195,7 +196,44 @@
         </div>
       </form>
     </section>
-    <section id="locations" hidden>
+    
+    <section id="ticker-settings" class="panel config-panel" hidden>
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">إعدادات الواجهة</span>
+          <h2>إعدادات شريط المتبرعين</h2>
+        </div>
+      </div>
+      <p class="panel-note">تحكم في شريط آخر المتبرعين الذي يظهر في التطبيق: إظهاره/إخفاؤه، عدد العناصر، ومصدر البيانات.</p>
+      <p id="ticker-status" role="status"></p>
+      <form id="ticker-form" class="config-form">
+        <label class="config-toggle" for="ticker-enabled">
+          <input id="ticker-enabled" type="checkbox">
+          <span>
+            <strong>إظهار شريط المتبرعين</strong>
+            <small>عند الإيقاف سيُخفى الشريط من التطبيق (يرجع فارغًا) مع الاحتفاظ بالإعدادات.</small>
+          </span>
+        </label>
+        <div class="config-grid">
+          <div class="field">
+            <label for="ticker-limit">عدد العناصر (1 - 25)</label>
+            <input id="ticker-limit" type="number" min="1" max="25" required value="15" dir="ltr">
+          </div>
+          <div class="field">
+            <label for="ticker-source">مصدر المحتوى</label>
+            <select id="ticker-source">
+              <option value="all">الكل</option>
+              <option value="pledges">متبرعين البوستات فقط</option>
+              <option value="donations">التبرعات فقط</option>
+            </select>
+          </div>
+        </div>
+        <div class="config-actions">
+          <button type="submit" class="primary" id="ticker-save">حفظ إعدادات الشريط</button>
+        </div>
+      </form>
+    </section>
+<section id="locations" hidden>
       <p id="loc-status" role="status"></p>
       <div id="loc-govs-view">
         <div class="loc-hero-bar">

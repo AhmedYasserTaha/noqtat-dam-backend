@@ -24,11 +24,13 @@ export interface DonationsDeps {
   repository: DonationsRepository;
   // بيتنده لما حالة جديدة تتنشر. الخطأ هنا مش بيفشّل إنشاء الحالة.
   announce?: (donation: DonationRow) => Promise<void>;
+  onTickerChange?: () => void;
   upload: UploadService;
 }
 export function createDonationsService({
   repository,
   announce,
+  onTickerChange,
   upload
 }: DonationsDeps) {
   const view = (row: DonationRow, lang: Lang) => ({
@@ -47,6 +49,7 @@ export function createDonationsService({
     transferLabel: row.transfer_label,
     transferNumber: row.transfer_number,
     transferType: row.transfer_type,
+    showInTicker: row.show_in_ticker,
     status: row.status,
     completedAt: iso(row.completed_at),
     createdAt: iso(row.created_at)
@@ -123,6 +126,7 @@ export function createDonationsService({
     },
     async create(input: DonationCreate, lang: Lang = 'ar') {
       const row = await repository.create(input);
+      onTickerChange?.();
       try {
         await announce?.(row);
       } catch (error) {
@@ -132,11 +136,15 @@ export function createDonationsService({
     },
     async update(id: number, input: DonationUpdate, lang: Lang = 'ar') {
       const previous = await need(id);
-      return view(await repository.update(id, input, previous), lang);
+      const row = await repository.update(id, input, previous);
+      if (input.status === 'completed' || previous.status === 'completed')
+        onTickerChange?.();
+      return view(row, lang);
     },
     async remove(id: number) {
       await need(id);
       await repository.remove(id);
+      onTickerChange?.();
       return { ok: true };
     },
     async addUpdate(id: number, text: string) {

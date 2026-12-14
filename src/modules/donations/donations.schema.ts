@@ -26,6 +26,9 @@ export const donationsQuerySchema = z.object({
   before: z.string().regex(/^\d+$/, 'invalid before').optional(),
   limit: z.string().regex(/^\d{1,3}$/, 'invalid limit').optional()
 });
+export const tickerQuerySchema = z.object({
+  limit: z.string().regex(/^\d{1,3}$/, 'invalid limit').optional()
+});
 const governorate = z
   .string({ error: 'invalid governorateId' })
   .nullish()
@@ -49,7 +52,8 @@ const base = {
       error: 'invalid transferType'
     })
     .optional()
-    .default('bank')
+    .default('bank'),
+  showInTicker: z.boolean({ error: 'invalid showInTicker' }).optional().default(true)
 };
 export const donationCreateSchema = z.object(base);
 export const donationUpdateSchema = z.object({

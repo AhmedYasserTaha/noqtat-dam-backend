@@ -17,7 +17,7 @@ let selectedGovName = '';
 let editingGovId = null;
 let editingDistId = null;
 let editingHospId = null;
-const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع', locations: 'المحافظات والمراكز والمستشفيات', 'app-config': 'التحديث الإجباري' };
+const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع', locations: 'المحافظات والمراكز والمستشفيات', 'app-config': 'التحديث الإجباري', 'ticker-settings': 'إعدادات شريط المتبرعين' };
 const labels = { id: 'المعرّف', name: 'الاسم', phone: 'الموبايل', blood_type: 'فصيلة الدم', governorate_id: 'كود المحافظة', district_id: 'كود المركز', is_available: 'متاح للتبرع', donations_count: 'عدد التبرعات المبلّغ عنها', created_at: 'تاريخ الإنشاء', author_id: 'معرّف صاحب المنشور', author_name: 'صاحب المنشور', type: 'النوع', text: 'المحتوى', bags_needed: 'الأكياس المطلوبة', bags_collected: 'الأكياس المجمّعة', hospital_name: 'المستشفى', urgency: 'الاستعجال', deadline: 'الموعد النهائي', contact_phone: 'رقم التواصل', notes: 'ملاحظات', status: 'الحالة', is_verified: 'موثّق' };
 const translations = { open: 'مفتوح', fulfilled: 'مكتمل', cancelled: 'ملغي', expired: 'منتهي', critical: 'عاجل جدًا', within_24h: 'خلال 24 ساعة', scheduled: 'بموعد', blood_request: 'طلب دم', normal: 'منشور' };
 const icons = {
@@ -108,6 +108,14 @@ async function load() {
       $('cfg-message-en').value = cfg.message?.en || '';
       $('config-status').textContent = '';
       $('config-status').className = '';
+    } else if (view === 'ticker-settings') {
+      const t = await api('/ticker-settings');
+      if (current !== generation) return;
+      $('ticker-enabled').checked = Boolean(t.enabled);
+      $('ticker-limit').value = String(t.limit ?? 15);
+      $('ticker-source').value = t.source || 'all';
+      $('ticker-status').textContent = '';
+      $('ticker-status').className = '';
     } else if (view === 'locations') {
       await loadLocations(current);
     } else {
@@ -145,8 +153,9 @@ function selectView(name, opts = {}) {
   document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
   $('overview').hidden = name !== 'overview';
   $('app-config').hidden = name !== 'app-config';
+  $('ticker-settings').hidden = name !== 'ticker-settings';
   $('locations').hidden = name !== 'locations';
-  $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'locations';
+  $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'ticker-settings' || name === 'locations';
   $('request-filter').hidden = name !== 'requests';
   $('request-status').value = opts.status || 'all';
   $('search').placeholder = name === 'users' ? 'بحث بالاسم أو رقم الموبايل' : name === 'requests' ? 'بحث بالمستشفى أو اسم صاحب الطلب' : 'بحث بالمحتوى أو اسم الكاتب';
@@ -535,6 +544,29 @@ $('config-form').onsubmit = async (event) => {
       messageEn: $('cfg-message-en').value.trim()
     }, 'PUT');
     statusEl.textContent = 'تم حفظ إعدادات التحديث الإجباري بنجاح.';
+    statusEl.className = 'ok';
+  } catch (err) {
+    statusEl.textContent = err.message;
+    statusEl.className = 'err';
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$('ticker-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const btn = $('ticker-save');
+  const statusEl = $('ticker-status');
+  btn.disabled = true;
+  statusEl.textContent = '';
+  statusEl.className = '';
+  try {
+    await api('/ticker-settings', {
+      enabled: $('ticker-enabled').checked,
+      limit: Number($('ticker-limit').value),
+      source: $('ticker-source').value
+    }, 'PATCH');
+    statusEl.textContent = 'تم حفظ إعدادات شريط المتبرعين بنجاح.';
     statusEl.className = 'ok';
   } catch (err) {
     statusEl.textContent = err.message;
