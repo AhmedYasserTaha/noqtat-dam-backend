@@ -24,7 +24,9 @@ const icons = {
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-4.4 6.5-11 6.5-11Z"/><path d="M9.5 14.2a2.6 2.6 0 0 0 2.5 2.3"/></svg>',
   fulfilled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.3 2.3 4.7-4.9"/></svg>',
-  posts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>'
+  posts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>',
+  contact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3V4Z"/><path d="M8 8h8"/><path d="M8 12h5"/></svg>',
+  ticker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/><circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>'
 };
 const statMeta = [
   { key: 'users', label: 'مستخدم مسجّل', hint: 'إجمالي الحسابات' },
@@ -42,6 +44,7 @@ function status(row) { return row.status === 'open' && row.deadline && new Date(
 function logout() {
   generation++;
   token = null;
+  stopContactPoll();
   sessionStorage.removeItem('adminToken');
   if ($('boot-loader')) $('boot-loader').hidden = true;
   $('dashboard').hidden = true;
@@ -82,16 +85,135 @@ async function load() {
   $('previous').disabled = true; $('next').disabled = true;
   try {
     if (view === 'overview') {
-      const data = await api('/stats');
+      const [statsRes, contactRes, openReqRes, postsRes] = await Promise.allSettled([
+        api('/stats'),
+        api('/contact?status=all'),
+        api('/requests?status=open&limit=6'),
+        api('/posts?limit=25')
+      ]);
       if (current !== generation) return;
+      if (statsRes.status !== 'fulfilled') throw statsRes.reason;
+      const data = statsRes.value;
+      const cards = [
+        { key: 'users', label: 'المستخدمون', value: data.users.toLocaleString('ar-EG'), hint: 'إجمالي الحسابات المسجّلة', onClick: () => selectView('users') },
+        { key: 'open', label: 'طلبات دم مفتوحة', value: data.open.toLocaleString('ar-EG'), hint: 'بانتظار المتبرعين', onClick: () => selectView('requests', { status: 'open' }) },
+        { key: 'fulfilled', label: 'طلبات مكتملة', value: data.fulfilled.toLocaleString('ar-EG'), hint: 'تم تأمينها بنجاح', onClick: () => selectView('requests', { status: 'fulfilled' }) },
+        { key: 'posts', label: 'منشورات المجتمع', value: data.posts.toLocaleString('ar-EG'), hint: 'تفاعل الأعضاء', onClick: () => selectView('posts') }
+      ];
       $('stats').replaceChildren();
-      for (const { key, label, hint } of statMeta) {
-        const card = document.createElement('div'); card.className = 'stat stat-' + key;
-        const icon = document.createElement('div'); icon.className = 'stat-icon'; icon.innerHTML = icons[key]; icon.setAttribute('aria-hidden', 'true');
+      for (const c of cards) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'stat stat-' + c.key;
+        card.onclick = c.onClick;
+        const icon = document.createElement('div'); icon.className = 'stat-icon'; icon.innerHTML = icons[c.key]; icon.setAttribute('aria-hidden', 'true');
         const body = document.createElement('div'); body.className = 'stat-body';
-        const labelEl = cell(label, 'span'); labelEl.className = 'stat-label';
-        body.append(labelEl, cell(data[key].toLocaleString('ar-EG'), 'strong'), cell(hint, 'small'));
+        const labelEl = cell(c.label, 'span'); labelEl.className = 'stat-label';
+        body.append(labelEl, cell(c.value, 'strong'), cell(c.hint, 'small'));
         card.append(icon, body); $('stats').append(card);
+      }
+      const unreadList = $('ov-unread-list');
+      const unreadPill = $('ov-unread-pill');
+      const unreadCard = $('ov-unread-card');
+      const topRow = $('ov-top-row');
+      if (unreadList) {
+        const allContacts = contactRes.status === 'fulfilled' ? (contactRes.value.items || []) : [];
+        const unreadItems = allContacts.filter((x) => !x.isRead);
+        if (unreadPill) {
+          unreadPill.textContent = unreadItems.length.toLocaleString('ar-EG');
+          unreadPill.hidden = unreadItems.length <= 0;
+        }
+        if (unreadCard) unreadCard.hidden = unreadItems.length === 0;
+        if (topRow) topRow.classList.toggle('single-col', unreadItems.length === 0);
+        unreadList.replaceChildren();
+        for (const row of unreadItems.slice(0, 4)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ov-item is-unread';
+          btn.onclick = () => {
+            contactItems = allContacts;
+            openContactDialog(row.id);
+          };
+          btn.innerHTML =
+            '<span class="ov-item-main">' +
+              '<span class="user-thumb-fallback">' + esc((row.name || '؟').trim().charAt(0) || '؟') + '</span>' +
+              '<span class="ov-item-copy"><strong>' + esc(row.name || 'مستخدم') + '</strong><span>' + esc(snippet(row.message, 60)) + '</span></span>' +
+            '</span>' +
+            '<span class="ov-item-side">' +
+              '<span class="contact-unread-dot">جديدة</span>' +
+              '<span class="ov-meta-sub">' + esc(row.createdAt ? new Date(row.createdAt).toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' }) : '—') + '</span>' +
+            '</span>';
+          unreadList.append(btn);
+        }
+      }
+      const openReqList = $('ov-open-requests-list');
+      const openReqPill = $('ov-open-pill');
+      const openReqCard = $('ov-open-requests-card');
+      const openItems = openReqRes.status === 'fulfilled'
+        ? (openReqRes.value.items || []).filter((r) => status(r) === 'open')
+        : [];
+      if (openReqList) {
+        if (openReqPill) {
+          openReqPill.textContent = Number(data.open || openItems.length).toLocaleString('ar-EG');
+          openReqPill.hidden = openItems.length <= 0;
+        }
+        if (openReqCard) openReqCard.hidden = openItems.length === 0;
+        openReqList.replaceChildren();
+        for (const row of openItems.slice(0, 5)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ov-item';
+          btn.onclick = () => showDetails(row);
+          const urg = row.urgency || 'scheduled';
+          const bags = Number(row.bags_collected || 0).toLocaleString('ar-EG') + ' / ' + Number(row.bags_needed || 1).toLocaleString('ar-EG') + ' أكياس';
+          btn.innerHTML =
+            '<span class="ov-item-main">' +
+              '<span class="ov-blood-pill">' + esc(row.blood_type || '—') + '</span>' +
+              '<span class="ov-item-copy"><strong>' + esc(row.hospital_name || 'مستشفى غير محدد') + '</strong><span>' + esc(row.author_name || 'مستخدم') + (row.governorate_name ? ' · ' + esc(row.governorate_name) : '') + '</span></span>' +
+            '</span>' +
+            '<span class="ov-item-side">' +
+              '<span class="ov-urgency ' + esc(urg) + '">' + esc(translations[urg] || urg) + '</span>' +
+              '<span class="ov-meta-sub">' + esc(bags) + '</span>' +
+            '</span>';
+          openReqList.append(btn);
+        }
+      }
+      const posts24List = $('ov-posts-24h-list');
+      const posts24Pill = $('ov-posts-24h-pill');
+      const posts24Card = $('ov-posts-24h-card');
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const recentPosts = postsRes.status === 'fulfilled'
+        ? (postsRes.value.items || []).filter((p) => p.created_at && new Date(p.created_at).getTime() >= cutoff)
+        : [];
+      if (posts24List) {
+        if (posts24Pill) {
+          posts24Pill.textContent = recentPosts.length.toLocaleString('ar-EG');
+          posts24Pill.hidden = recentPosts.length <= 0;
+        }
+        if (posts24Card) posts24Card.hidden = recentPosts.length === 0;
+        posts24List.replaceChildren();
+        for (const row of recentPosts.slice(0, 5)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ov-item';
+          btn.onclick = () => showDetails(row);
+          const timeStr = row.created_at ? new Date(row.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '—';
+          btn.innerHTML =
+            '<span class="ov-item-main">' +
+              '<span class="user-thumb-fallback">' + esc((row.author_name || '؟').trim().charAt(0) || '؟') + '</span>' +
+              '<span class="ov-item-copy"><strong>' + esc(row.author_name || 'مستخدم') + '</strong><span>' + esc(snippet(row.text, 64)) + '</span></span>' +
+            '</span>' +
+            '<span class="ov-item-side">' +
+              '<span class="ov-meta-sub">' + esc(timeStr) + '</span>' +
+            '</span>';
+          posts24List.append(btn);
+        }
+      }
+      const feedsRow = $('ov-feeds-row');
+      if (feedsRow) {
+        const visibleFeeds = (openItems.length > 0 ? 1 : 0) + (recentPosts.length > 0 ? 1 : 0);
+        feedsRow.hidden = visibleFeeds === 0;
+        feedsRow.classList.toggle('single-col', visibleFeeds === 1);
       }
       const total = data.open + data.fulfilled;
       const rate = total ? Math.round((data.fulfilled / total) * 100) : 0;
@@ -185,15 +307,17 @@ async function openDashboard() {
   if ($('boot-loader')) $('boot-loader').hidden = true;
   $('login').hidden = true;
   $('dashboard').hidden = false;
+  startContactPoll();
   const hashView = (location.hash || '').replace(/^#/, '');
-  selectView(names[hashView] ? hashView : 'overview');
+  selectView(names[hashView] ? hashView : 'overview', { replace: true });
 }
 function selectView(name, opts = {}) {
   if (!names[name]) name = 'overview';
   view = name; cursor = null; history = []; nextBefore = null; $('search').value = '';
   requestGovFilter = name === 'requests' ? (opts.governorateId || null) : null;
-  if (location.hash !== '#' + name) {
-    window.history.replaceState(null, '', '#' + name);
+  if (!opts.fromHistory && location.hash !== '#' + name) {
+    if (opts.replace) window.history.replaceState({ view: name }, '', '#' + name);
+    else window.history.pushState({ view: name }, '', '#' + name);
   }
   $('page-title').textContent = opts.title || names[name];
   document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
@@ -203,6 +327,14 @@ function selectView(name, opts = {}) {
   $('locations').hidden = name !== 'locations';
   $('contact').hidden = name !== 'contact';
   $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'ticker-settings' || name === 'locations' || name === 'contact';
+  const activeId = $('listing').hidden ? name : 'listing';
+  const activeSection = $(activeId);
+  if (activeSection) {
+    activeSection.classList.remove('view-enter');
+    void activeSection.offsetWidth;
+    activeSection.classList.add('view-enter');
+  }
+  if (window.scrollY > 40) window.scrollTo({ top: 0, behavior: 'smooth' });
   $('request-filter').hidden = name !== 'requests';
   $('request-status').value = opts.status || 'all';
   $('search').placeholder = name === 'users' ? 'بحث بالاسم أو رقم الموبايل' : name === 'requests' ? 'بحث بالمستشفى أو اسم صاحب الطلب' : 'بحث بالمحتوى أو اسم الكاتب';
@@ -215,14 +347,19 @@ $('login-form').onsubmit = async (event) => {
   finally { $('login-button').disabled = false; }
 };
 document.querySelectorAll('[data-view]').forEach((button) => { button.onclick = () => selectView(button.dataset.view); });
-window.addEventListener('hashchange', () => {
+function syncFromHistory() {
   if (!token) return;
   const h = (location.hash || '').replace(/^#/, '');
-  if (names[h] && h !== view) selectView(h);
-});
+  const target = names[h] ? h : 'overview';
+  if (target !== view) selectView(target, { fromHistory: true });
+}
+window.addEventListener('popstate', syncFromHistory);
+window.addEventListener('hashchange', syncFromHistory);
 $('logout').onclick = logout;
 $('refresh').onclick = () => load();
-$('quick-refresh').onclick = () => load();
+if ($('quick-refresh')) $('quick-refresh').onclick = () => load();
+if ($('hero-open-requests')) $('hero-open-requests').onclick = () => selectView('requests', { status: 'open' });
+if ($('ov-all-open-requests')) $('ov-all-open-requests').onclick = () => selectView('requests', { status: 'open' });
 $('request-status').onchange = () => { cursor = null; history = []; nextBefore = null; load(); };
 $('search-form').onsubmit = (event) => { event.preventDefault(); cursor = null; history = []; nextBefore = null; load(); };
 $('next').onclick = () => { if (!busy && nextBefore) { history.push(cursor); cursor = nextBefore; load(); } };
@@ -641,8 +778,213 @@ $('ticker-form').onsubmit = async (event) => {
 let contactItems = [];
 let currentContactId = null;
 let contactSearchTimer = null;
+let contactPollTimer = null;
+let lastUnreadContact = null;
+let toastTimer = null;
+const CONTACT_POLL_MS = 10000;
+const BASE_TITLE = document.title;
+const SOUND_KEY = 'adminContactSound';
+
+function contactSoundEnabled() {
+  return localStorage.getItem(SOUND_KEY) !== '0';
+}
+function setContactSoundEnabled(v) {
+  localStorage.setItem(SOUND_KEY, v ? '1' : '0');
+  syncNotifBell();
+}
+function notificationState() {
+  return ('Notification' in window) ? Notification.permission : 'unsupported';
+}
+function syncNotifBell() {
+  const btn = $('notif-bell');
+  const label = $('notif-bell-label');
+  if (!btn) return;
+  const perm = notificationState();
+  const sound = contactSoundEnabled();
+  btn.classList.toggle('is-on', perm === 'granted' && sound);
+  btn.classList.toggle('is-denied', perm === 'denied');
+  btn.setAttribute('aria-pressed', String(perm === 'granted' && sound));
+  let text = 'الإشعارات';
+  if (perm === 'granted') text = sound ? 'الإشعارات: مفعّلة' : 'الإشعارات: الصوت متوقف';
+  else if (perm === 'denied') text = 'الإشعارات: محجوبة';
+  else if (perm === 'unsupported') text = 'الإشعارات: غير مدعومة';
+  else text = 'تفعيل الإشعارات';
+  if (label) label.textContent = text;
+  const hint = perm === 'denied'
+    ? 'إشعارات المتصفح محجوبة من إعدادات المتصفح'
+    : (perm === 'granted'
+      ? (sound ? 'إيقاف صوت الإشعارات (إشعارات سطح المكتب مفعّلة)' : 'تشغيل صوت الإشعارات')
+      : 'تفعيل إشعارات سطح المكتب والصوت');
+  btn.title = hint;
+  btn.setAttribute('aria-label', hint);
+}
+function updateUnreadTitle(count) {
+  const n = Number(count || 0);
+  document.title = n > 0 ? '(' + n + ') ' + BASE_TITLE : BASE_TITLE;
+}
+function updateContactBadge(count) {
+  const n = Number(count || 0);
+  const badge = $('contact-unread-badge');
+  if (badge) {
+    badge.textContent = n > 99 ? '+99' : n.toLocaleString('ar-EG');
+    badge.hidden = n <= 0;
+  }
+  updateUnreadTitle(n);
+}
+function snippet(text, max) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  return t.slice(0, max - 1) + '…';
+}
+function hideContactToast() {
+  const toast = $('admin-toast');
+  if (!toast) return;
+  clearTimeout(toastTimer);
+  toast.classList.add('is-hiding');
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+    toast.classList.remove('is-hiding');
+  }, 240);
+}
+function showContactToast(payload) {
+  const toast = $('admin-toast');
+  if (!toast) return;
+  const count = Number(payload.unread || 0);
+  const latest = payload.latest;
+  const title = latest ? 'رسالة تواصل جديدة' : 'رسائل تواصل غير مقروءة';
+  const meta = latest
+    ? ('من: ' + (latest.name || 'مستخدم') + (count > 1 ? ' · غير مقروء: ' + count.toLocaleString('ar-EG') : ''))
+    : ('لديك ' + count.toLocaleString('ar-EG') + ' رسالة غير مقروءة');
+  const msg = latest
+    ? snippet(latest.message, 120)
+    : 'اضغط لفتح رسائل تواصل معنا.';
+  $('admin-toast-title').textContent = title;
+  $('admin-toast-meta').textContent = meta;
+  $('admin-toast-msg').textContent = msg;
+  clearTimeout(toastTimer);
+  toast.classList.remove('is-hiding');
+  toast.hidden = false;
+  toastTimer = setTimeout(hideContactToast, 4500);
+}
+function playContactChime() {
+  if (!contactSoundEnabled()) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+    [880, 1174.66].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.13);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(1, now + 0.02 + i * 0.13);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45 + i * 0.13);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(now + i * 0.13);
+      osc.stop(now + 0.5 + i * 0.13);
+    });
+    setTimeout(() => { ctx.close().catch(() => {}); }, 1200);
+  } catch (_) {}
+}
+function fireContactDesktopNotification(payload) {
+  if (notificationState() !== 'granted') return;
+  const count = Number(payload.unread || 0);
+  const latest = payload.latest;
+  const title = latest ? ('رسالة جديدة من ' + (latest.name || 'مستخدم')) : 'رسائل تواصل جديدة';
+  const body = latest ? snippet(latest.message, 140) : ('لديك ' + count + ' رسالة غير مقروءة');
+  try {
+    const n = new Notification(title, { body, icon: '/admin/logo.png', tag: 'admin-contact', renotify: true });
+    n.onclick = () => {
+      try { window.focus(); } catch (_) {}
+      try { n.close(); } catch (_) {}
+      selectView('contact');
+    };
+  } catch (_) {}
+}
+function handleIncomingContact(data, opts) {
+  const unread = Number(data.unread || 0);
+  const prev = lastUnreadContact;
+  updateContactBadge(unread);
+  const increased = prev !== null && unread > prev;
+  const initial = prev === null && unread > 0;
+  if (increased || (initial && opts && opts.showInitialToast)) {
+    showContactToast(data);
+  }
+  if (increased) {
+    playContactChime();
+    fireContactDesktopNotification(data);
+    if (view === 'contact') loadContact();
+  }
+  lastUnreadContact = unread;
+}
+async function pollUnreadContact(opts) {
+  if (!token) return;
+  try {
+    const data = await api('/contact/unread-count');
+    handleIncomingContact(data, opts || {});
+  } catch (_) {}
+}
+function startContactPoll() {
+  stopContactPoll();
+  lastUnreadContact = null;
+  pollUnreadContact({ showInitialToast: true });
+  contactPollTimer = setInterval(() => pollUnreadContact({}), CONTACT_POLL_MS);
+}
+function stopContactPoll() {
+  if (contactPollTimer) { clearInterval(contactPollTimer); contactPollTimer = null; }
+  lastUnreadContact = null;
+  updateContactBadge(0);
+  hideContactToast();
+}
+async function onNotifBellClick() {
+  const perm = notificationState();
+  if (perm === 'unsupported' || perm === 'denied') {
+    syncNotifBell();
+    return;
+  }
+  if (perm === 'default') {
+    try {
+      const res = await Notification.requestPermission();
+      if (res === 'granted') {
+        setContactSoundEnabled(true);
+        try { new Notification('تم تفعيل الإشعارات', { body: 'سيتم تنبيهك عند وصول رسالة تواصل جديدة.', icon: '/admin/logo.png', tag: 'admin-contact-perm' }).close(); } catch (_) {}
+      } else {
+        syncNotifBell();
+      }
+    } catch (_) {
+      syncNotifBell();
+    }
+    return;
+  }
+  setContactSoundEnabled(!contactSoundEnabled());
+}
+if ($('admin-toast-body')) {
+  $('admin-toast-body').onclick = () => {
+    hideContactToast();
+    selectView('contact');
+  };
+}
+if ($('admin-toast-close')) {
+  $('admin-toast-close').onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    hideContactToast();
+  };
+}
+if ($('notif-bell')) {
+  $('notif-bell').onclick = onNotifBellClick;
+}
+syncNotifBell();
 function esc(s){ return String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'", '&#39;'); }
-function contactStatusText(status){ return status === 'open' ? 'مفتوحة' : status === 'replied' ? 'تم الرد' : 'مغلقة'; }
+function contactStatusText(status){ return status === 'open' ? 'جديدة' : status === 'replied' ? 'تم الرد' : 'مغلقة'; }
 async function loadContact(current) {
   const status = $('contact-status-filter').value || 'all';
   const search = $('contact-search').value.trim();
@@ -652,6 +994,10 @@ async function loadContact(current) {
   const data = await api('/contact?' + params.toString());
   if (current !== undefined && current !== generation) return;
   contactItems = data.items || [];
+  if (typeof data.unreadCount === 'number') {
+    updateContactBadge(data.unreadCount);
+    lastUnreadContact = data.unreadCount;
+  }
   $('contact-total-count').textContent = contactItems.length.toLocaleString('ar-EG');
   const openCount = contactItems.filter((x) => x.status === 'open').length;
   const repliedCount = contactItems.filter((x) => x.status === 'replied').length;
@@ -664,13 +1010,15 @@ async function loadContact(current) {
   const tbody = $('contact-table-body'); tbody.replaceChildren();
   for (const row of contactItems) {
     const tr = document.createElement('tr');
+    if (!row.isRead) tr.className = 'contact-row-unread';
     const shortMsg = (row.message || '').length > 70 ? row.message.slice(0, 70) + '…' : (row.message || '');
     const statusClass = row.status === 'replied' ? 'replied' : row.status === 'closed' ? 'closed' : 'open';
+    const unreadHtml = !row.isRead ? '<div><span class="contact-unread-dot">غير مقروءة</span></div>' : '';
     const attachHtml = row.imageUrl ? '<div><span class="contact-attach-pill">📎 صورة مرفقة</span></div>' : '';
     const dateStr = row.createdAt ? new Date(row.createdAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
     tr.innerHTML =
       '<td><strong>#' + row.id + '</strong></td>' +
-      '<td class="contact-sender"><strong>' + esc(row.name) + '</strong></td>' +
+      '<td class="contact-sender"><strong>' + esc(row.name) + '</strong>' + unreadHtml + '</td>' +
       '<td class="contact-contact-cell"><div dir="ltr">' + esc(row.email || '—') + '</div><div dir="ltr">' + esc(row.phone || '—') + '</div></td>' +
       '<td class="contact-msg-preview">' + esc(shortMsg) + attachHtml + '</td>' +
       '<td><span class="contact-badge ' + statusClass + '">' + esc(contactStatusText(row.status)) + '</span></td>' +
@@ -703,34 +1051,48 @@ function openContactDialog(id){
   const row = contactItems.find((x) => x.id === id);
   if (!row) return;
   currentContactId = id;
+  if (!row.isRead) {
+    row.isRead = true;
+    api('/contact/' + id + '/read', {}, 'PATCH')
+      .then(() => pollUnreadContact())
+      .then(() => { if (view === 'contact') loadContact(); else if (view === 'overview') load(); })
+      .catch(() => {});
+  }
   const box = $('contact-detail');
   box.replaceChildren();
 
   const metaGrid = document.createElement('div');
   metaGrid.className = 'contact-meta-grid';
-  const addMeta = (label, value, ltr = false) => {
+  const addMeta = (label, value, opts = {}) => {
     const card = document.createElement('div');
     card.className = 'contact-meta-card';
     const sm = document.createElement('small');
     sm.textContent = label;
-    const st = document.createElement('strong');
-    if (ltr) st.dir = 'ltr';
-    st.textContent = value || '—';
-    card.append(sm, st);
+    if (opts.badgeClass) {
+      const b = document.createElement('span');
+      b.className = 'contact-badge ' + opts.badgeClass;
+      b.textContent = value || '—';
+      card.append(sm, b);
+    } else {
+      const st = document.createElement('strong');
+      if (opts.ltr) st.dir = 'ltr';
+      st.textContent = value || '—';
+      card.append(sm, st);
+    }
     metaGrid.append(card);
   };
+  const stBadge = row.status === 'replied' ? 'replied' : row.status === 'closed' ? 'closed' : 'open';
   addMeta('اسم المرسل', row.name);
-  addMeta('الحالة الحالية', contactStatusText(row.status));
-  addMeta('البريد الإلكتروني', row.email, true);
-  addMeta('رقم الهاتف', row.phone, true);
+  addMeta('الحالة الحالية', contactStatusText(row.status), { badgeClass: stBadge });
+  addMeta('البريد الإلكتروني', row.email, { ltr: true });
+  addMeta('رقم الهاتف', row.phone, { ltr: true });
   addMeta('تاريخ الإرسال', row.createdAt ? new Date(row.createdAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
   addMeta('تاريخ الرد', row.repliedAt ? new Date(row.repliedAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : 'لم يتم الرد بعد');
   box.append(metaGrid);
 
   const msgLabel = document.createElement('strong');
   msgLabel.textContent = 'نص الرسالة';
-  msgLabel.style.display = 'block';
-  msgLabel.style.margin = '14px 0 6px';
+  msgLabel.className = 'contact-dialog-label';
   const msgBox = document.createElement('div');
   msgBox.className = 'contact-msg-box';
   msgBox.textContent = row.message || '';
@@ -739,9 +1101,8 @@ function openContactDialog(id){
   if (row.imageUrl) {
     const imgCard = document.createElement('div');
     imgCard.className = 'contact-img-card';
-    imgCard.style.marginTop = '12px';
     imgCard.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>الصورة المرفقة</strong><a target="_blank" rel="noopener" href="' + esc(row.imageUrl) + '">فتح بالحجم الكامل ↗</a></div>' +
+      '<div class="contact-img-head"><strong>صورة مرفقة</strong><a target="_blank" rel="noopener" href="' + esc(row.imageUrl) + '">فتح الصورة كاملة ↗</a></div>' +
       '<img src="' + esc(row.imageUrl) + '" alt="مرفق رسالة التواصل">';
     box.append(imgCard);
   }
@@ -749,8 +1110,7 @@ function openContactDialog(id){
   if (row.adminReply) {
     const repLabel = document.createElement('strong');
     repLabel.textContent = 'الرد الحالي المرسل للمستخدم';
-    repLabel.style.display = 'block';
-    repLabel.style.margin = '14px 0 6px';
+    repLabel.className = 'contact-dialog-label';
     const repBox = document.createElement('div');
     repBox.className = 'contact-prev-reply';
     repBox.textContent = row.adminReply;

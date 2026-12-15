@@ -253,9 +253,16 @@ export function mountAdmin(
   });
   if (options?.contact) {
     const contact = options.contact;
+    router.get('/contact/unread-count', async (_req, res) => {
+      res.json(await contact.unreadCount());
+    });
     router.get('/contact', async (req, res) => {
       const q = contactAdminQuerySchema.parse(req.query || {});
       res.json(await contact.adminList(q.status, q.search));
+    });
+    router.patch('/contact/:id/read', async (req, res) => {
+      const id = contactIdSchema.parse(req.params).id;
+      res.json(await contact.markRead(id));
     });
     router.patch('/contact/:id/reply', async (req, res) => {
       const id = contactIdSchema.parse(req.params).id;
@@ -287,7 +294,7 @@ export function mountAdmin(
     (_req, res, next) => {
       res.set(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
+        "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
       );
       res.set('X-Content-Type-Options', 'nosniff');
       next();

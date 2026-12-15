@@ -1,4 +1,4 @@
-﻿import type { Query } from '../../db/types';
+import type { Query } from '../../db/types';
 import type { ContactCreate, ContactReply } from './contact.schema';
 import type { ContactMessageRow } from './contact.types';
 
@@ -46,10 +46,30 @@ export function createContactRepository(q: Query) {
     async reply(id: number, input: ContactReply) {
       return (
         await q<ContactMessageRow>(
-          "UPDATE contact_messages SET admin_reply=$2, status=$3, replied_at=now() WHERE id=$1 RETURNING *",
+          "UPDATE contact_messages SET admin_reply=$2, status=$3, is_read=true, replied_at=now() WHERE id=$1 RETURNING *",
           [id, input.reply, input.status]
         )
       ).rows[0];
+    },
+    async markRead(id: number) {
+      return (
+        await q<ContactMessageRow>(
+          'UPDATE contact_messages SET is_read = true WHERE id = $1 RETURNING *',
+          [id]
+        )
+      ).rows[0];
+    },
+    async unreadCount() {
+      const res = await q<{ n: string }>(
+        'SELECT count(*) AS n FROM contact_messages WHERE is_read = false'
+      );
+      return Number(res.rows[0]?.n ?? 0);
+    },
+    async latestUnread() {
+      const res = await q<{ id: number; name: string; message: string }>(
+        'SELECT id, name, message FROM contact_messages WHERE is_read = false ORDER BY id DESC LIMIT 1'
+      );
+      return res.rows[0] ?? null;
     }
   };
 }

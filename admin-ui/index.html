@@ -6,7 +6,10 @@
 <meta name="theme-color" content="#0a1220">
 <title>وريد | Wareed — الإدارة</title>
 <link rel="icon" type="image/png" href="/admin/logo.png">
-<link rel="stylesheet" href="/admin/style.css?v=8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/admin/style.css?v=20">
 </head>
 <body>
 <div id="boot-loader" class="boot-loader" role="status" aria-label="جاري التحميل">
@@ -73,7 +76,7 @@
       <a href="/admin/donations.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.7-1.7 3-3.5 3-5.5A4.5 4.5 0 0 0 17.5 4c-1.5 0-2.9.8-3.5 2-.6-1.2-2-2-3.5-2A4.5 4.5 0 0 0 6 8.5c0 2 1.3 3.8 3 5.5"/><path d="M12 10v11"/><path d="M8 15h8"/></svg></span><span>التبرعات</span></a>
       <a href="/admin/content.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
       <button data-view="locations"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span>المحافظات والمستشفيات</span></button>
-      <button data-view="contact"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3V4Z"/><path d="M8 8h8"/><path d="M8 12h5"/></svg></span><span>رسائل اتصل بنا</span></button>
+      <button data-view="contact"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3V4Z"/><path d="M8 8h8"/><path d="M8 12h5"/></svg></span><span>رسائل اتصل بنا</span><span id="contact-unread-badge" class="nav-badge" hidden>0</span></button>
       <button data-view="app-config"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><span>التحديث الإجباري</span></button>
       <button data-view="ticker-settings"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/><circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span><span>شريط المتبرعين</span></button>
     </nav>
@@ -84,35 +87,41 @@
   </aside>
   <main>
     <header>
-      <div><span class="eyebrow">لوحة الإدارة</span><h1 id="page-title">نظرة عامة</h1></div>
-      <button id="refresh" class="secondary"><svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg><span class="btn-label">تحديث البيانات</span></button>
+      <div><span class="eyebrow">لوحة التحكم</span><h1 id="page-title">نظرة عامة</h1></div>
+      <div class="header-actions">
+        <button id="notif-bell" class="secondary notif-bell" type="button" aria-label="تفعيل إشعارات سطح المكتب والصوت" aria-pressed="false" title="تفعيل إشعارات سطح المكتب والصوت">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg>
+          <span class="btn-label" id="notif-bell-label">تفعيل الإشعارات</span>
+        </button>
+        <button id="refresh" class="secondary"><svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg><span class="btn-label">تحديث البيانات</span></button>
+      </div>
     </header>
     <p id="notice" role="status"></p>
     <div id="request-filter" hidden><label for="request-status">حالة الطلب</label><select id="request-status"><option value="all">كل الطلبات</option><option value="open">المفتوحة</option><option value="fulfilled">المكتملة</option><option value="cancelled">الملغية</option><option value="expired">المنتهية</option></select></div>
     <section id="overview">
       <div class="welcome">
         <div class="welcome-copy">
-          <span class="live-pill"><i></i> مباشر الآن</span>
-          <h2>نبض المجتمع، في لمحة</h2>
-          <p>تابع الحسابات وطلبات الدم ونشاط المجتمع من مكان واحد.</p>
+          <span class="live-pill"><i></i> لوحة إدارة وريد · متصل مباشر</span>
+          <h2>أهلاً بك في لوحة إدارة وريد</h2>
+          <p>تابع طلبات التبرع بالدم، رسائل المستخدمين، وحالة التطبيق لحظة بلحظة من شاشة واحدة.</p>
           <div class="welcome-actions">
-            <button class="hero-primary" data-view="requests">استعرض الطلبات</button>
-            <button class="hero-ghost" data-view="users">إدارة المستخدمين</button>
+            <button class="hero-primary" id="hero-open-requests" type="button">متابعة الطلبات المفتوحة</button>
+            <button class="hero-ghost" data-view="contact" type="button">فتح رسائل الدعم</button>
           </div>
         </div>
         <div class="hero-visual">
-          <div class="hero-ring"><img class="hero-logo" src="/admin/logo.png" alt="شعار التطبيق"></div>
-          <span class="hero-updated">آخر تحديث <strong id="updated">—</strong></span>
+          <div class="hero-ring"><img class="hero-logo" src="/admin/logo.png" alt="شعار وريد"></div>
+          <span class="hero-updated">آخر تحديث: <strong id="updated">—</strong></span>
         </div>
       </div>
       <div id="stats" class="stats"></div>
-      <div class="overview-grid">
+      <div id="ov-top-row" class="overview-grid">
         <section class="panel pulse-card">
           <div class="panel-head">
             <div><span class="eyebrow">مؤشر الأداء</span><h2>نبض طلبات الدم</h2></div>
             <span id="pulse-rate" class="pulse-rate">—</span>
           </div>
-          <p class="panel-note">نسبة الطلبات المكتملة من إجمالي الطلبات.</p>
+          <p class="panel-note">نسبة الطلبات المكتملة من إجمالي الطلبات المسجّلة.</p>
           <div class="pulse-bar" role="img" aria-label="نسبة الطلبات المكتملة"><span id="pulse-fill"></span></div>
           <div class="pulse-legend">
             <span><i class="dot dot-open"></i> مفتوحة <b id="pulse-open">—</b></span>
@@ -120,32 +129,30 @@
           </div>
           <div class="pulse-insight"><span aria-hidden="true">✦</span><p id="pulse-message">—</p></div>
         </section>
-        <section class="panel quick-card">
-          <div class="panel-head"><div><span class="eyebrow">اختصارات</span><h2>وصول سريع</h2></div></div>
-          <div class="quick-grid">
-            <button data-view="users"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>المستخدمون</span></button>
-            <button data-view="requests"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0c0-4.4 6.5-11 6.5-11Z"/><path d="M9.5 14.2a2.6 2.6 0 0 0 2.5 2.3"/></svg></span><span>طلبات الدم</span></button>
-            <button data-view="posts"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></span><span>المنشورات</span></button>
-            <a href="/admin/donations.html"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.7-1.7 3-3.5 3-5.5A4.5 4.5 0 0 0 17.5 4c-1.5 0-2.9.8-3.5 2-.6-1.2-2-2-3.5-2A4.5 4.5 0 0 0 6 8.5c0 2 1.3 3.8 3 5.5"/><path d="M12 10v11"/><path d="M8 15h8"/></svg></span><span>التبرعات</span></a>
-            <a href="/admin/content.html"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
-            <button data-view="locations"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span>المحافظات والمستشفيات</span></button>
-            <button data-view="app-config"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><span>التحديث الإجباري</span></button>
-            <button id="quick-refresh" type="button"><span class="quick-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></span><span>تحديث البيانات</span></button>
+        <section id="ov-unread-card" class="panel ov-unread-card" hidden>
+          <div class="panel-head">
+            <div><span class="eyebrow">رسائل اتصل بنا</span><h2>الرسائل غير المقروءة <span id="ov-unread-pill" class="loc-count-pill" hidden>0</span></h2></div>
+            <button type="button" class="ov-link" data-view="contact">عرض الكل ←</button>
           </div>
+          <div id="ov-unread-list" class="ov-list"></div>
         </section>
       </div>
-      <section class="guide">
-        <div class="guide-copy">
-          <span class="eyebrow">دليل سريع</span>
-          <h2>ابدأ من هنا</h2>
-          <p>اختار قسم من القائمة لعرض البيانات والبحث فيها. اضغط «تفاصيل» لقراءة بيانات السجل كاملة.</p>
-        </div>
-        <div class="guide-steps">
-          <span><b>1</b> اختار القسم</span>
-          <span><b>2</b> ابحث وفلتر</span>
-          <span><b>3</b> افتح التفاصيل</span>
-        </div>
-      </section>
+      <div id="ov-feeds-row" class="overview-grid" hidden>
+        <section id="ov-open-requests-card" class="panel ov-feed-card" hidden>
+          <div class="panel-head">
+            <div><span class="eyebrow">متابعة فورية</span><h2>الطلبات المفتوحة <span id="ov-open-pill" class="loc-count-pill" hidden>0</span></h2></div>
+            <button type="button" class="ov-link" id="ov-all-open-requests">عرض الكل ←</button>
+          </div>
+          <div id="ov-open-requests-list" class="ov-list"></div>
+        </section>
+        <section id="ov-posts-24h-card" class="panel ov-feed-card" hidden>
+          <div class="panel-head">
+            <div><span class="eyebrow">آخر 24 ساعة</span><h2>المنشورات الحديثة <span id="ov-posts-24h-pill" class="loc-count-pill" hidden>0</span></h2></div>
+            <button type="button" class="ov-link" data-view="posts">عرض الكل ←</button>
+          </div>
+          <div id="ov-posts-24h-list" class="ov-list"></div>
+        </section>
+      </div>
     </section>
     <section id="listing" hidden>
       <div class="list-toolbar">
@@ -440,5 +447,18 @@
   <div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div>
   <dl id="details-content"></dl>
 </dialog>
-<script src="/admin/app.js?v=3"></script>
+<div id="admin-toast" class="admin-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+  <button type="button" id="admin-toast-body" class="admin-toast-body">
+    <span class="admin-toast-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3V4Z"/><path d="M8 8h8"/><path d="M8 12h5"/></svg>
+    </span>
+    <span class="admin-toast-copy">
+      <strong id="admin-toast-title" class="admin-toast-title">رسالة تواصل جديدة</strong>
+      <span id="admin-toast-meta" class="admin-toast-meta"></span>
+      <span id="admin-toast-msg" class="admin-toast-msg"></span>
+    </span>
+  </button>
+  <button type="button" id="admin-toast-close" class="admin-toast-close" aria-label="إغلاق">&times;</button>
+</div>
+<script src="/admin/app.js?v=15"></script>
 </body></html>

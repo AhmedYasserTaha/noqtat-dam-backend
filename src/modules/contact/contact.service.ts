@@ -21,6 +21,7 @@ const view = (row: ContactMessageRow) => ({
   message: row.message,
   imageUrl: row.image_url,
   status: row.status,
+  isRead: Boolean(row.is_read),
   adminReply: row.admin_reply,
   repliedAt: iso(row.replied_at),
   createdAt: iso(row.created_at)
@@ -40,7 +41,26 @@ export function createContactService({ repository, upload, notifications }: Cont
       return { items: (await repository.mine(userId)).map(view) };
     },
     async adminList(status: 'all' | 'open' | 'replied' | 'closed', search: string) {
-      return { items: (await repository.list(status, search)).map(view) };
+      const [rows, unread] = await Promise.all([
+        repository.list(status, search),
+        repository.unreadCount()
+      ]);
+      return { items: rows.map(view), unreadCount: unread };
+    },
+    async unreadCount() {
+      const [unread, latest] = await Promise.all([
+        repository.unreadCount(),
+        repository.latestUnread()
+      ]);
+      return {
+        unread,
+        latest: latest ? { id: latest.id, name: latest.name, message: latest.message } : null
+      };
+    },
+    async markRead(id: number) {
+      const row = await repository.markRead(id);
+      if (!row) throw new NotFoundError('contact message not found');
+      return view(row);
     },
     async reply(id: number, input: ContactReply) {
       const existing = await repository.find(id);
