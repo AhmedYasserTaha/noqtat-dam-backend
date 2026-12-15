@@ -5,11 +5,32 @@ import path from 'node:path';
 import type { Database } from './types';
 
 const DIR = path.join(__dirname, '../../migrations');
+const BASE_SCHEMA = path.join(__dirname, '../../schema.sql');
 
 export async function migrate(
   pool: Database,
   log: (message: string) => void = console.log
 ) {
+  try {
+    await pool.query('SELECT 1 FROM users LIMIT 0');
+  } catch {
+    const baseSql = fs.readFileSync(BASE_SCHEMA, 'utf8');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(baseSql);
+      await client.query('COMMIT');
+      log('base schema applied: schema.sql');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw new Error(
+        'base schema failed: ' +
+          (err instanceof Error ? err.message : String(err))
+      );
+    } finally {
+      client.release();
+    }
+  }
   let rows: { name: string }[];
   try {
     rows = (

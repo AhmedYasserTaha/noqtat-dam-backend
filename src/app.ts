@@ -196,6 +196,9 @@ export function createApp(pool: Database, options: AppOptions = {}) {
     }
   );
   mountHome(app, auth, createHomeService());
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true });
+  });
   app.use((req, res) => {
     res.status(404).json(errorBody('route not found', 404, langOf(req)));
   });
