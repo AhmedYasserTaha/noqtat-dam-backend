@@ -7,6 +7,7 @@ import {
   fcmTokenSchema
 } from './users.schema';
 import { pageQuerySchema } from '../requests/requests.schema';
+import { z } from 'zod';
 export function mountUsers(
   app: Express,
   auth: RequestHandler,
@@ -51,6 +52,31 @@ export function mountUsers(
       res.json(
         await service.update(profileSchema.parse(req.body || {}), req.user)
       );
+    }
+  );
+  app.post(
+    '/profile/avatar',
+    auth,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      const body = z
+        .object({
+          dataUrl: z.string({ error: 'invalid image' }).min(1, 'invalid image')
+        })
+        .parse(req.body || {});
+      res.json(await service.updateAvatar(body.dataUrl, req.user));
+    }
+  );
+  app.delete(
+    '/profile/avatar',
+    auth,
+    async (
+      req: HttpRequest<Record<string, string | string[]>, unknown, unknown>,
+      res
+    ) => {
+      res.json(await service.removeAvatar(req.user));
     }
   );
   app.post(

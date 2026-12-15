@@ -36,6 +36,7 @@ function publicUser(u: UserRow) {
     notificationsEnabled: u.notifications_enabled,
     lastDonationAt: iso(u.last_donation_at),
     donationsCount: u.donations_count,
+    avatarUrl: u.avatar_url ?? null,
     createdAt: iso(u.created_at)
   };
 }

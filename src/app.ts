@@ -58,6 +58,9 @@ import { createAppConfigService } from './modules/app-config/app-config.service'
 import { errorBody, langOf } from './i18n/messages';
 import { createPush, type PushSender } from './services/push';
 import { createUploadService } from './modules/uploads/uploads.service';
+import { createContactRepository } from './modules/contact/contact.repository';
+import { createContactService } from './modules/contact/contact.service';
+import { mountContact } from './modules/contact/contact.routes';
 export interface AppOptions {
   authRateMax?: number;
   push?: PushSender | null;
@@ -74,8 +77,12 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   let requests: RequestsService;
   let posts: PostsService;
   let authentication: AuthService;
+  const uploadDir =
+    process.env.UPLOAD_DIR || path.join(process.cwd(), 'data', 'uploads');
+  const upload = createUploadService(uploadDir);
   const users = createUsersService(createUsersRepository(q), {
     transaction,
+    upload,
     invalidateResets: (id, query) => authentication.invalidateResets(id, query),
     donations: (id, input) => requests.donations(id, input),
     cleanup: async (id, query) => {
@@ -138,23 +145,27 @@ export function createApp(pool: Database, options: AppOptions = {}) {
   mountContent(app, content);
   const appConfig = createAppConfigService(q);
   mountMeta(app, appConfig);
-  const uploadDir =
-    process.env.UPLOAD_DIR || path.join(process.cwd(), 'data', 'uploads');
   const donations = createDonationsService({
     repository: createDonationsRepository(q),
-    upload: createUploadService(uploadDir),
+    upload,
     onTickerChange: ticker.invalidate,
     announce: async (donation) => {
       await notifications.notify(await users.notifiableIds(), {
         type: 'new_donation',
         postId: null,
         params: { key: 'new_donation', donationTitle: donation.title, hospitalName: donation.hospital_name },
-        title: 'ط­ط§ظ„ط© طھط¨ط±ط¹ ط¬ط¯ظٹط¯ط©: ' + donation.title,
-        body: donation.hospital_name + '. ط§ظپطھط­ طھط¨ظˆظٹط¨ آ«طھط¨ط±ط¹ط§طھآ» ظ„ظ…ط¹ط±ظپط© ط§ظ„طھظپط§طµظٹظ„.'
+        title: 'حالة تبرع جديدة: ' + donation.title,
+        body: donation.hospital_name + '. افتح صفحة التبرعات للتفاصيل.'
       });
     }
   });
   mountDonations(app, auth, donations, ticker);
+  const contact = createContactService({
+    repository: createContactRepository(q),
+    upload,
+    notifications
+  });
+  mountContact(app, auth, contact);
   mountHospitals(app, auth, hospitals);
   mountUsers(app, auth, users, (id) => notifications.unread(id));
   mountRequests(app, auth, requests);
@@ -175,6 +186,7 @@ export function createApp(pool: Database, options: AppOptions = {}) {
       hospitals,
       tickerSettings,
       invalidateTicker: ticker.invalidate,
+      contact,
       deleteUser: async (id) => {
         const existing = await users.find(id);
         if (!existing) return false;

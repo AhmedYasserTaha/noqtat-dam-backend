@@ -114,6 +114,10 @@ const CATALOG: Record<string, Message> = {
   'invalid ticker enabled': { code: 'invalid_ticker_enabled', ar: 'حالة شريط المتبرعين مش صالحة', en: 'Invalid ticker enabled value' },
   'invalid ticker limit': { code: 'invalid_ticker_limit', ar: 'عدد عناصر شريط المتبرعين لازم يكون من 1 لـ 25', en: 'Ticker limit must be between 1 and 25' },
   'invalid ticker source': { code: 'invalid_ticker_source', ar: 'مصدر شريط المتبرعين مش صالح', en: 'Invalid ticker source' },
+  'invalid email': { code: 'invalid_email', ar: 'البريد الإلكتروني غير صحيح', en: 'Invalid email' },
+  'invalid contact message': { code: 'invalid_contact_message', ar: 'نص الرسالة غير صحيح', en: 'Invalid contact message' },
+  'invalid reply': { code: 'invalid_reply', ar: 'نص الرد غير صحيح', en: 'Invalid reply' },
+  'contact message not found': { code: 'contact_message_not_found', ar: 'رسالة التواصل غير موجودة', en: 'Contact message not found' },
   'route not found': { code: 'route_not_found', ar: 'العنوان ده مش موجود', en: 'Route not found' }
 };
 

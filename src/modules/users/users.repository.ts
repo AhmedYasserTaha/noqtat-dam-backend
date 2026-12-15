@@ -62,7 +62,7 @@ export function createUsersRepository(q: Query) {
         (offset === undefined ? '' : ' OFFSET ' + offset);
       return (
         await q<UserRow>(
-          'SELECT id,name,phone,blood_type,governorate_id,district_id,is_available,donations_count,created_at FROM users' +
+          'SELECT id,name,phone,blood_type,governorate_id,district_id,is_available,donations_count,avatar_url,created_at FROM users' +
             where +
             ' ORDER BY id DESC' +
             paging,

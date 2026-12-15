@@ -10,6 +10,7 @@ import { publicUser } from '../../shared/serializers';
 import { hashPassword, verifyPassword } from '../auth/security';
 import locations = require('../locations/service');
 import type { UserRow } from './users.types';
+import type { UploadService } from '../uploads/uploads.service';
 import type {
   ProfileInput,
   ChangePasswordInput,
@@ -17,6 +18,7 @@ import type {
 } from './users.schema';
 export interface UserLifecycle {
   transaction: Transaction;
+  upload?: UploadService;
   invalidateResets(id: number, query: Query): Promise<void>;
   cleanup(id: number, query: Query): Promise<void>;
   donations(id: number, input?: PageInput): Promise<unknown>;
@@ -94,6 +96,16 @@ export function createUsersService(
           await repository.update(user.id, { fcm_token: body.fcmToken }, query)
         );
       });
+    },
+    async updateAvatar(dataUrl: string, user: UserRow) {
+      if (!lifecycle.upload) throw new ValidationError('invalid image');
+      const saved = await lifecycle.upload.save(dataUrl);
+      const updated = await repository.update(user.id, { avatar_url: saved.url });
+      return publicUser(updated);
+    },
+    async removeAvatar(user: UserRow) {
+      const updated = await repository.update(user.id, { avatar_url: null });
+      return publicUser(updated);
     },
     async changePassword(body: ChangePasswordInput, user: UserRow) {
       if (

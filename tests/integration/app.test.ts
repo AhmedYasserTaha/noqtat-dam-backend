@@ -1093,7 +1093,10 @@ test('migrations are additive and safe to run again on a database that already h
     '012_app_config_platforms.sql',
     '013_locations.sql',
     '014_ticker_privacy.sql',
-    '015_ticker_settings.sql'
+    '015_ticker_settings.sql',
+    '016_ticker_posts_source.sql',
+    '017_contact_messages.sql',
+    '018_user_avatar.sql'
   ]);
   assert.deepEqual(await migrate(pool, () => {}), []);
   assert.equal(

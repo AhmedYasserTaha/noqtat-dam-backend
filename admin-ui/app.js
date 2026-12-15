@@ -17,7 +17,7 @@ let selectedGovName = '';
 let editingGovId = null;
 let editingDistId = null;
 let editingHospId = null;
-const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع', locations: 'المحافظات والمراكز والمستشفيات', 'app-config': 'التحديث الإجباري', 'ticker-settings': 'إعدادات شريط المتبرعين' };
+const names = { overview: 'نظرة عامة', users: 'المستخدمون', requests: 'طلبات الدم', posts: 'منشورات المجتمع', locations: 'المحافظات والمراكز والمستشفيات', contact: 'رسائل اتصل بنا', 'app-config': 'التحديث الإجباري', 'ticker-settings': 'إعدادات شريط المتبرعين' };
 const labels = { id: 'المعرّف', name: 'الاسم', phone: 'الموبايل', blood_type: 'فصيلة الدم', governorate_id: 'كود المحافظة', district_id: 'كود المركز', is_available: 'متاح للتبرع', donations_count: 'عدد التبرعات المبلّغ عنها', created_at: 'تاريخ الإنشاء', author_id: 'معرّف صاحب المنشور', author_name: 'صاحب المنشور', type: 'النوع', text: 'المحتوى', bags_needed: 'الأكياس المطلوبة', bags_collected: 'الأكياس المجمّعة', hospital_name: 'المستشفى', urgency: 'الاستعجال', deadline: 'الموعد النهائي', contact_phone: 'رقم التواصل', notes: 'ملاحظات', status: 'الحالة', is_verified: 'موثّق' };
 const translations = { open: 'مفتوح', fulfilled: 'مكتمل', cancelled: 'ملغي', expired: 'منتهي', critical: 'عاجل جدًا', within_24h: 'خلال 24 ساعة', scheduled: 'بموعد', blood_request: 'طلب دم', normal: 'منشور' };
 const icons = {
@@ -43,6 +43,7 @@ function logout() {
   generation++;
   token = null;
   sessionStorage.removeItem('adminToken');
+  if ($('boot-loader')) $('boot-loader').hidden = true;
   $('dashboard').hidden = true;
   $('login').hidden = false;
   $('password').value = '';
@@ -62,8 +63,14 @@ async function api(path, body, method) {
 function cell(text, tag = 'td') { const el = document.createElement(tag); el.textContent = text; return el; }
 function showDetails(row) {
   const content = $('details-content'); content.replaceChildren();
+  if (row.avatar_url) {
+    const dt = cell('الصورة الشخصية', 'dt');
+    const dd = document.createElement('dd');
+    dd.innerHTML = '<a target="_blank" rel="noopener" href="' + esc(row.avatar_url) + '"><img class="detail-avatar" src="' + esc(row.avatar_url) + '" alt="الصورة الشخصية"></a>';
+    content.append(dt, dd);
+  }
   for (const [key, value] of Object.entries(row)) {
-    if (key === 'governorate_id' || key === 'district_id') continue;
+    if (key === 'governorate_id' || key === 'district_id' || key === 'avatar_url') continue;
     const label = key === 'governorate_name' ? 'المحافظة' : key === 'district_name' ? 'المدينة / المركز' : labels[key] || key;
     content.append(cell(label, 'dt'), cell(display(key, key === 'status' ? status(row) : value), 'dd'));
   }
@@ -111,11 +118,16 @@ async function load() {
     } else if (view === 'ticker-settings') {
       const t = await api('/ticker-settings');
       if (current !== generation) return;
+      const srcs = Array.isArray(t.sources) ? t.sources : ['pledges', 'donations', 'posts'];
       $('ticker-enabled').checked = Boolean(t.enabled);
       $('ticker-limit').value = String(t.limit ?? 15);
-      $('ticker-source').value = t.source || 'all';
+      $('ticker-src-pledges').checked = srcs.includes('pledges');
+      $('ticker-src-donations').checked = srcs.includes('donations');
+      $('ticker-src-posts').checked = srcs.includes('posts');
       $('ticker-status').textContent = '';
       $('ticker-status').className = '';
+    } else if (view === 'contact') {
+      await loadContact(current);
     } else if (view === 'locations') {
       await loadLocations(current);
     } else {
@@ -131,7 +143,32 @@ async function load() {
       const head = document.createElement('tr'); for (const key of columns) head.append(cell(labels[key], 'th')); head.append(cell('التفاصيل', 'th')); $('table-head').replaceChildren(head); $('table-body').replaceChildren();
       for (const row of data.items) {
         const tr = document.createElement('tr');
-        for (const key of columns) { let value = display(key, key === 'status' ? status(row) : row[key]); if (key === 'text' && value.length > 65) value = value.slice(0, 65) + '…'; const entry = cell(value); if (key === 'status') { const badge = cell(value, 'span'); badge.className = 'badge badge-' + status(row); entry.replaceChildren(badge); } if (key === 'phone') entry.dir = 'ltr'; tr.append(entry); }
+        for (const key of columns) {
+          let value = display(key, key === 'status' ? status(row) : row[key]);
+          if (key === 'text' && value.length > 65) value = value.slice(0, 65) + '…';
+          const entry = cell(value);
+          if (view === 'users' && key === 'name') {
+            const wrap = document.createElement('div');
+            wrap.className = 'user-cell';
+            if (row.avatar_url) {
+              const img = document.createElement('img');
+              img.className = 'user-thumb';
+              img.src = row.avatar_url;
+              img.alt = value;
+              wrap.append(img);
+            } else {
+              const fb = document.createElement('span');
+              fb.className = 'user-thumb-fallback';
+              fb.textContent = (value || '؟').trim().charAt(0) || '؟';
+              wrap.append(fb);
+            }
+            wrap.append(cell(value, 'span'));
+            entry.replaceChildren(wrap);
+          }
+          if (key === 'status') { const badge = cell(value, 'span'); badge.className = 'badge badge-' + status(row); entry.replaceChildren(badge); }
+          if (key === 'phone') entry.dir = 'ltr';
+          tr.append(entry);
+        }
         const td = document.createElement('td'); const button = document.createElement('button'); button.className = 'secondary'; button.textContent = 'تفاصيل'; button.onclick = () => showDetails(row); td.append(button); tr.append(td); $('table-body').append(tr);
       }
       if (!data.items.length) { const td = cell('لا توجد بيانات مطابقة.'); td.colSpan = columns.length + 1; const tr = document.createElement('tr'); tr.append(td); $('table-body').append(tr); }
@@ -142,20 +179,30 @@ async function load() {
   finally { if (current === generation) { busy = false; $('refresh').disabled = false; $('previous').disabled = !history.length; $('next').disabled = !nextBefore; } }
 }
 async function openDashboard() {
-  const user = await api('/profile'); $('admin-name').textContent = user.name; $('admin-avatar').textContent = (user.name || '♥').trim().charAt(0) || '♥'; $('login').hidden = true; $('dashboard').hidden = false;
+  const user = await api('/profile');
+  $('admin-name').textContent = user.name;
+  $('admin-avatar').innerHTML = '<img src="' + esc(user.avatarUrl || '/admin/logo.png') + '" alt="الإدارة">';
+  if ($('boot-loader')) $('boot-loader').hidden = true;
+  $('login').hidden = true;
+  $('dashboard').hidden = false;
   const hashView = (location.hash || '').replace(/^#/, '');
   selectView(names[hashView] ? hashView : 'overview');
 }
 function selectView(name, opts = {}) {
+  if (!names[name]) name = 'overview';
   view = name; cursor = null; history = []; nextBefore = null; $('search').value = '';
   requestGovFilter = name === 'requests' ? (opts.governorateId || null) : null;
+  if (location.hash !== '#' + name) {
+    window.history.replaceState(null, '', '#' + name);
+  }
   $('page-title').textContent = opts.title || names[name];
   document.querySelectorAll('nav [data-view]').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
   $('overview').hidden = name !== 'overview';
   $('app-config').hidden = name !== 'app-config';
   $('ticker-settings').hidden = name !== 'ticker-settings';
   $('locations').hidden = name !== 'locations';
-  $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'ticker-settings' || name === 'locations';
+  $('contact').hidden = name !== 'contact';
+  $('listing').hidden = name === 'overview' || name === 'app-config' || name === 'ticker-settings' || name === 'locations' || name === 'contact';
   $('request-filter').hidden = name !== 'requests';
   $('request-status').value = opts.status || 'all';
   $('search').placeholder = name === 'users' ? 'بحث بالاسم أو رقم الموبايل' : name === 'requests' ? 'بحث بالمستشفى أو اسم صاحب الطلب' : 'بحث بالمحتوى أو اسم الكاتب';
@@ -168,6 +215,11 @@ $('login-form').onsubmit = async (event) => {
   finally { $('login-button').disabled = false; }
 };
 document.querySelectorAll('[data-view]').forEach((button) => { button.onclick = () => selectView(button.dataset.view); });
+window.addEventListener('hashchange', () => {
+  if (!token) return;
+  const h = (location.hash || '').replace(/^#/, '');
+  if (names[h] && h !== view) selectView(h);
+});
 $('logout').onclick = logout;
 $('refresh').onclick = () => load();
 $('quick-refresh').onclick = () => load();
@@ -561,10 +613,20 @@ $('ticker-form').onsubmit = async (event) => {
   statusEl.textContent = '';
   statusEl.className = '';
   try {
+    const sources = [];
+    if ($('ticker-src-pledges').checked) sources.push('pledges');
+    if ($('ticker-src-donations').checked) sources.push('donations');
+    if ($('ticker-src-posts').checked) sources.push('posts');
+    if (!sources.length) {
+      statusEl.textContent = 'اختر نوع محتوى واحد على الأقل.';
+      statusEl.className = 'err';
+      btn.disabled = false;
+      return;
+    }
     await api('/ticker-settings', {
       enabled: $('ticker-enabled').checked,
       limit: Number($('ticker-limit').value),
-      source: $('ticker-source').value
+      sources
     }, 'PATCH');
     statusEl.textContent = 'تم حفظ إعدادات شريط المتبرعين بنجاح.';
     statusEl.className = 'ok';
@@ -575,4 +637,168 @@ $('ticker-form').onsubmit = async (event) => {
     btn.disabled = false;
   }
 };
-if (token) openDashboard().catch(() => logout());
+
+let contactItems = [];
+let currentContactId = null;
+let contactSearchTimer = null;
+function esc(s){ return String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'", '&#39;'); }
+function contactStatusText(status){ return status === 'open' ? 'مفتوحة' : status === 'replied' ? 'تم الرد' : 'مغلقة'; }
+async function loadContact(current) {
+  const status = $('contact-status-filter').value || 'all';
+  const search = $('contact-search').value.trim();
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (search) params.set('search', search);
+  const data = await api('/contact?' + params.toString());
+  if (current !== undefined && current !== generation) return;
+  contactItems = data.items || [];
+  $('contact-total-count').textContent = contactItems.length.toLocaleString('ar-EG');
+  const openCount = contactItems.filter((x) => x.status === 'open').length;
+  const repliedCount = contactItems.filter((x) => x.status === 'replied').length;
+  const closedCount = contactItems.filter((x) => x.status === 'closed').length;
+  $('contact-summary-pills').innerHTML =
+    '<span class="contact-pill open">مفتوحة: ' + openCount.toLocaleString('ar-EG') + '</span>' +
+    '<span class="contact-pill replied">تم الرد: ' + repliedCount.toLocaleString('ar-EG') + '</span>' +
+    '<span class="contact-pill closed">مغلقة: ' + closedCount.toLocaleString('ar-EG') + '</span>';
+
+  const tbody = $('contact-table-body'); tbody.replaceChildren();
+  for (const row of contactItems) {
+    const tr = document.createElement('tr');
+    const shortMsg = (row.message || '').length > 70 ? row.message.slice(0, 70) + '…' : (row.message || '');
+    const statusClass = row.status === 'replied' ? 'replied' : row.status === 'closed' ? 'closed' : 'open';
+    const attachHtml = row.imageUrl ? '<div><span class="contact-attach-pill">📎 صورة مرفقة</span></div>' : '';
+    const dateStr = row.createdAt ? new Date(row.createdAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    tr.innerHTML =
+      '<td><strong>#' + row.id + '</strong></td>' +
+      '<td class="contact-sender"><strong>' + esc(row.name) + '</strong></td>' +
+      '<td class="contact-contact-cell"><div dir="ltr">' + esc(row.email || '—') + '</div><div dir="ltr">' + esc(row.phone || '—') + '</div></td>' +
+      '<td class="contact-msg-preview">' + esc(shortMsg) + attachHtml + '</td>' +
+      '<td><span class="contact-badge ' + statusClass + '">' + esc(contactStatusText(row.status)) + '</span></td>' +
+      '<td>' + esc(dateStr) + '</td>';
+    const td = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.className = row.status === 'open' ? 'primary' : 'secondary';
+    btn.type = 'button';
+    btn.textContent = row.adminReply ? 'عرض / تعديل الرد' : 'عرض والرد';
+    btn.onclick = () => openContactDialog(row.id);
+    td.append(btn);
+    tr.append(td);
+    tbody.append(tr);
+  }
+  if (!contactItems.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 7;
+    td.style.textAlign = 'center';
+    td.style.padding = '28px';
+    td.style.color = '#78716c';
+    td.textContent = 'لا توجد رسائل مطابقة حاليًا.';
+    tr.append(td);
+    tbody.append(tr);
+  }
+  $('contact-status-msg').textContent = '';
+  $('contact-status-msg').className = '';
+}
+function openContactDialog(id){
+  const row = contactItems.find((x) => x.id === id);
+  if (!row) return;
+  currentContactId = id;
+  const box = $('contact-detail');
+  box.replaceChildren();
+
+  const metaGrid = document.createElement('div');
+  metaGrid.className = 'contact-meta-grid';
+  const addMeta = (label, value, ltr = false) => {
+    const card = document.createElement('div');
+    card.className = 'contact-meta-card';
+    const sm = document.createElement('small');
+    sm.textContent = label;
+    const st = document.createElement('strong');
+    if (ltr) st.dir = 'ltr';
+    st.textContent = value || '—';
+    card.append(sm, st);
+    metaGrid.append(card);
+  };
+  addMeta('اسم المرسل', row.name);
+  addMeta('الحالة الحالية', contactStatusText(row.status));
+  addMeta('البريد الإلكتروني', row.email, true);
+  addMeta('رقم الهاتف', row.phone, true);
+  addMeta('تاريخ الإرسال', row.createdAt ? new Date(row.createdAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  addMeta('تاريخ الرد', row.repliedAt ? new Date(row.repliedAt).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : 'لم يتم الرد بعد');
+  box.append(metaGrid);
+
+  const msgLabel = document.createElement('strong');
+  msgLabel.textContent = 'نص الرسالة';
+  msgLabel.style.display = 'block';
+  msgLabel.style.margin = '14px 0 6px';
+  const msgBox = document.createElement('div');
+  msgBox.className = 'contact-msg-box';
+  msgBox.textContent = row.message || '';
+  box.append(msgLabel, msgBox);
+
+  if (row.imageUrl) {
+    const imgCard = document.createElement('div');
+    imgCard.className = 'contact-img-card';
+    imgCard.style.marginTop = '12px';
+    imgCard.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>الصورة المرفقة</strong><a target="_blank" rel="noopener" href="' + esc(row.imageUrl) + '">فتح بالحجم الكامل ↗</a></div>' +
+      '<img src="' + esc(row.imageUrl) + '" alt="مرفق رسالة التواصل">';
+    box.append(imgCard);
+  }
+
+  if (row.adminReply) {
+    const repLabel = document.createElement('strong');
+    repLabel.textContent = 'الرد الحالي المرسل للمستخدم';
+    repLabel.style.display = 'block';
+    repLabel.style.margin = '14px 0 6px';
+    const repBox = document.createElement('div');
+    repBox.className = 'contact-prev-reply';
+    repBox.textContent = row.adminReply;
+    box.append(repLabel, repBox);
+  }
+
+  $('contact-reply-status').value = row.status === 'closed' ? 'closed' : 'replied';
+  $('contact-reply-text').value = row.adminReply || '';
+  $('contact-reply-msg').textContent = '';
+  $('contact-reply-msg').className = '';
+  $('contact-dialog').showModal();
+}
+
+$('contact-refresh').onclick = () => { load(); };
+$('contact-status-filter').onchange = () => { load(); };
+$('contact-search').oninput = () => {
+  clearTimeout(contactSearchTimer);
+  contactSearchTimer = setTimeout(() => { if (view === 'contact') load(); }, 250);
+};
+$('close-contact-dialog').onclick = () => $('contact-dialog').close();
+$('contact-reply-form').onsubmit = async (event) => {
+  event.preventDefault();
+  if (!currentContactId) return;
+  const btn = $('contact-reply-save');
+  const msg = $('contact-reply-msg');
+  btn.disabled = true;
+  msg.textContent = '';
+  msg.className = '';
+  try {
+    await api('/contact/' + currentContactId + '/reply', {
+      reply: $('contact-reply-text').value.trim(),
+      status: $('contact-reply-status').value
+    }, 'PATCH');
+    msg.textContent = 'تم حفظ الرد وإرسال إشعار للمستخدم بنجاح.';
+    msg.className = 'ok';
+    await loadContact();
+    const row = contactItems.find((x) => x.id === currentContactId);
+    if (row) openContactDialog(currentContactId);
+  } catch (err) {
+    msg.textContent = err.message;
+    msg.className = 'err';
+  } finally {
+    btn.disabled = false;
+  }
+};
+if (token) {
+  openDashboard().catch(() => logout());
+} else {
+  if ($('boot-loader')) $('boot-loader').hidden = true;
+  $('login').hidden = false;
+}

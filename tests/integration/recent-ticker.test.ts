@@ -89,8 +89,9 @@ test('recent ticker: privacy-safe fields, masking, cache invalidation and opt-ou
   const first = await (await api.get('/donations/recent-ticker', undefined, author.token)).json();
   assert.equal(first.items.length, 1);
   assert.deepEqual(Object.keys(first.items[0]).sort(), [
-    'bloodType', 'city', 'donatedAt', 'donorName', 'id'
+    'bloodType', 'city', 'donatedAt', 'donorName', 'id', 'kind', 'snippet'
   ]);
+  assert.equal(first.items[0].kind, 'blood_donation');
   assert.equal(first.items[0].donorName, 'Ahmed A.');
   assert.equal(first.items[0].bloodType, 'O+');
   assert.ok(first.items[0].city);
@@ -106,7 +107,7 @@ test('recent ticker: privacy-safe fields, masking, cache invalidation and opt-ou
   assert.ok(capped.items.length <= 25);
   const en = await (await api.get('/donations/recent-ticker?lang=en', undefined, author.token)).json();
   assert.deepEqual(Object.keys(en.items[0]).sort(), [
-    'bloodType', 'city', 'donatedAt', 'donorName', 'id'
+    'bloodType', 'city', 'donatedAt', 'donorName', 'id', 'kind', 'snippet'
   ]);
 });
 
@@ -156,11 +157,24 @@ test('admin ticker settings control visibility, count limit, and source filter',
   }, moneyDonor.token);
   assert.equal(receiptRes.status, 201);
 
-  // Default: enabled=true, source=all => returns both pledge + donation items.
+  // Create one community post.
+  const postRes = await api.post('/posts', { text: 'تجربة تبرع رائعة اليوم في المستشفى' }, author.token);
+  assert.equal(postRes.status, 201);
+
+  // Default: enabled=true, source=all => returns pledge + donation + post items.
   const allRes = await (await api.get('/donations/recent-ticker', undefined, author.token)).json();
   assert.equal(allRes.enabled, true);
   assert.equal(allRes.source, 'all');
-  assert.equal(allRes.items.length, 2);
+  assert.equal(allRes.items.length, 3);
+
+  // Source = posts only.
+  const postsCfg = await api.patch('/admin/api/ticker-settings', { sources: ['posts'] }, adminToken);
+  assert.equal(postsCfg.status, 200);
+  const postsOnly = await (await api.get('/donations/recent-ticker', undefined, author.token)).json();
+  assert.equal(postsOnly.source, 'posts');
+  assert.equal(postsOnly.items.length, 1);
+  assert.equal(postsOnly.items[0].kind, 'post');
+  assert.ok(postsOnly.items[0].snippet.includes('تجربة تبرع'));
 
   // Source = pledges only.
   const pledgesCfg = await api.patch('/admin/api/ticker-settings', { source: 'pledges' }, adminToken);

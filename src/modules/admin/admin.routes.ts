@@ -1,4 +1,4 @@
-﻿import type { Request as HttpRequest } from 'express';
+import type { Request as HttpRequest } from 'express';
 import express from 'express';
 import path from 'node:path';
 import type { Express, RequestHandler } from 'express';
@@ -23,6 +23,7 @@ import {
 } from '../app-config/app-config.service';
 import { z } from 'zod';
 import type { TickerSettingsService } from '../donations/ticker-settings.service';
+import { parseTickerSources } from '../donations/ticker-settings.service';
 import {
   districtCreateSchema,
   districtUpdateSchema,
@@ -35,6 +36,8 @@ import {
   type HospitalsService
 } from '../hospitals/hospitals.service';
 import { NotFoundError } from '../../errors';
+import type { ContactService } from '../contact/contact.service';
+import { contactAdminQuerySchema, contactIdSchema, contactReplySchema } from '../contact/contact.schema';
 export function mountAdmin(
   app: Express,
   auth: RequestHandler,
@@ -49,6 +52,7 @@ export function mountAdmin(
     hospitals?: HospitalsService;
     tickerSettings?: TickerSettingsService;
     invalidateTicker?: () => void;
+    contact?: ContactService;
     deleteUser?: (id: number) => Promise<boolean>;
   }
 ) {
@@ -119,8 +123,15 @@ export function mountAdmin(
     const tickerSchema = z.object({
       enabled: z.boolean({ error: 'invalid ticker enabled' }).optional(),
       limit: z.number({ error: 'invalid ticker limit' }).int('invalid ticker limit').min(1, 'invalid ticker limit').max(25, 'invalid ticker limit').optional(),
-      source: z.enum(['all', 'pledges', 'donations'], { error: 'invalid ticker source' }).optional()
-    }).refine((v) => v.enabled !== undefined || v.limit !== undefined || v.source !== undefined, { message: 'nothing to update' });
+      source: z
+        .string({ error: 'invalid ticker source' })
+        .refine((v) => parseTickerSources(v) !== null, { message: 'invalid ticker source' })
+        .optional(),
+      sources: z
+        .array(z.enum(['pledges', 'donations', 'posts'], { error: 'invalid ticker source' }))
+        .min(1, 'invalid ticker source')
+        .optional()
+    }).refine((v) => v.enabled !== undefined || v.limit !== undefined || v.source !== undefined || v.sources !== undefined, { message: 'nothing to update' });
     router.get('/ticker-settings', async (_req, res) => {
       res.json(await ticker.get());
     });
@@ -240,6 +251,18 @@ export function mountAdmin(
   router.post('/donations/:id/updates', async (req: HttpRequest<Record<string, string | string[]>, unknown, unknown>, res) => {
     res.status(201).json(await donations.addUpdate(donationIdSchema.parse(req.params).id, donationUpdateNoteSchema.parse(req.body || {}).text));
   });
+  if (options?.contact) {
+    const contact = options.contact;
+    router.get('/contact', async (req, res) => {
+      const q = contactAdminQuerySchema.parse(req.query || {});
+      res.json(await contact.adminList(q.status, q.search));
+    });
+    router.patch('/contact/:id/reply', async (req, res) => {
+      const id = contactIdSchema.parse(req.params).id;
+      const body = contactReplySchema.parse(req.body || {});
+      res.json(await contact.reply(id, body));
+    });
+  }
   for (const kind of ['users', 'requests', 'posts'] as const)
     router.get(
       '/' + kind,

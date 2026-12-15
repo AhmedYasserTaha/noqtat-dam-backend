@@ -4,13 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1220">
-<title>نقطة دم | الإدارة</title>
-<link rel="stylesheet" href="/admin/style.css">
+<title>وريد | Wareed — الإدارة</title>
+<link rel="icon" type="image/png" href="/admin/logo.png">
+<link rel="stylesheet" href="/admin/style.css?v=8">
 </head>
 <body>
-<section id="login" class="login-shell">
+<div id="boot-loader" class="boot-loader" role="status" aria-label="جاري التحميل">
+  <div class="boot-aside" aria-hidden="true">
+    <div class="shimmer boot-brand"></div>
+    <div class="shimmer boot-nav"></div>
+    <div class="shimmer boot-nav"></div>
+    <div class="shimmer boot-nav"></div>
+    <div class="shimmer boot-nav"></div>
+    <div class="shimmer boot-nav"></div>
+    <div class="shimmer boot-nav"></div>
+  </div>
+  <div class="boot-main" aria-hidden="true">
+    <div class="boot-top">
+      <div class="shimmer boot-title"></div>
+      <div class="shimmer boot-btn"></div>
+    </div>
+    <div class="boot-stats">
+      <div class="shimmer boot-stat"></div>
+      <div class="shimmer boot-stat"></div>
+      <div class="shimmer boot-stat"></div>
+      <div class="shimmer boot-stat"></div>
+    </div>
+    <div class="shimmer boot-panel"></div>
+  </div>
+</div>
+<section id="login" class="login-shell" hidden>
   <div class="intro">
-    <span class="brand brand-light"><span class="brand-mark">♥</span> نقطة دم</span>
+    <span class="brand brand-light"><span class="brand-mark"><img src="/admin/logo.png" alt="وريد"></span> وريد</span>
     <h1>رؤية أوضح.<br><span>مساعدة أسرع.</span></h1>
     <p>مساحة إدارة المجتمع ومتابعة طلبات الدم، في مكان واحد.</p>
     <ul class="intro-points">
@@ -18,7 +43,7 @@
       <li>متابعة طلبات الدم لحظة بلحظة</li>
       <li>التحكم في المحتوى والتبرعات بالمال</li>
     </ul>
-    <span class="intro-foot">لوحة إدارة نقطة دم</span>
+    <span class="intro-foot">لوحة إدارة وريد · Wareed</span>
   </div>
   <form id="login-form" class="login-card">
     <div class="login-head">
@@ -38,7 +63,7 @@
 </section>
 <div id="dashboard" hidden>
   <aside>
-    <a class="brand brand-light" href="/admin/"><span class="brand-mark">♥</span> نقطة دم</a>
+    <a class="brand brand-light" href="/admin/"><span class="brand-mark"><img src="/admin/logo.png" alt="وريد"></span> وريد</a>
     <p class="aside-label">إدارة التطبيق</p>
     <nav aria-label="القائمة الرئيسية">
       <button data-view="overview" class="active"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg></span><span>نظرة عامة</span></button>
@@ -48,11 +73,12 @@
       <a href="/admin/donations.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.7-1.7 3-3.5 3-5.5A4.5 4.5 0 0 0 17.5 4c-1.5 0-2.9.8-3.5 2-.6-1.2-2-2-3.5-2A4.5 4.5 0 0 0 6 8.5c0 2 1.3 3.8 3 5.5"/><path d="M12 10v11"/><path d="M8 15h8"/></svg></span><span>التبرعات</span></a>
       <a href="/admin/content.html"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span>إدارة النصوص</span></a>
       <button data-view="locations"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span>المحافظات والمستشفيات</span></button>
+      <button data-view="contact"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H7l-3 3V4Z"/><path d="M8 8h8"/><path d="M8 12h5"/></svg></span><span>رسائل اتصل بنا</span></button>
       <button data-view="app-config"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><span>التحديث الإجباري</span></button>
       <button data-view="ticker-settings"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/><circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span><span>شريط المتبرعين</span></button>
     </nav>
     <div class="aside-bottom">
-      <div class="admin-chip"><span class="avatar" id="admin-avatar">♥</span><span class="admin-meta"><small>مسجّل الدخول</small><strong id="admin-name"></strong></span></div>
+      <div class="admin-chip"><span class="avatar" id="admin-avatar"><img src="/admin/logo.png" alt="الإدارة"></span><span class="admin-meta"><small>مسجّل الدخول</small><strong id="admin-name"></strong></span></div>
       <button id="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="btn-label">تسجيل الخروج</span></button>
     </div>
   </aside>
@@ -75,7 +101,7 @@
           </div>
         </div>
         <div class="hero-visual">
-          <div class="hero-ring"><span class="heart" aria-hidden="true">♥</span></div>
+          <div class="hero-ring"><img class="hero-logo" src="/admin/logo.png" alt="شعار التطبيق"></div>
           <span class="hero-updated">آخر تحديث <strong id="updated">—</strong></span>
         </div>
       </div>
@@ -220,12 +246,21 @@
             <input id="ticker-limit" type="number" min="1" max="25" required value="15" dir="ltr">
           </div>
           <div class="field">
-            <label for="ticker-source">مصدر المحتوى</label>
-            <select id="ticker-source">
-              <option value="all">الكل</option>
-              <option value="pledges">متبرعين البوستات فقط</option>
-              <option value="donations">التبرعات فقط</option>
-            </select>
+            <label>أنواع المحتوى المعروضة في الشريط</label>
+            <div class="ticker-checks">
+              <label class="ticker-check-item">
+                <input id="ticker-src-pledges" type="checkbox" checked>
+                <span>متبرعين الدم</span>
+              </label>
+              <label class="ticker-check-item">
+                <input id="ticker-src-donations" type="checkbox" checked>
+                <span>التبرعات المالية</span>
+              </label>
+              <label class="ticker-check-item">
+                <input id="ticker-src-posts" type="checkbox" checked>
+                <span>منشورات المجتمع (البوستات)</span>
+              </label>
+            </div>
           </div>
         </div>
         <div class="config-actions">
@@ -233,6 +268,45 @@
         </div>
       </form>
     </section>
+    <section id="contact" class="panel contact-panel" hidden>
+      <div class="panel-head contact-head">
+        <div>
+          <span class="eyebrow">الدعم والتواصل</span>
+          <h2>رسائل اتصل بنا <span class="loc-count-pill" id="contact-total-count">0</span></h2>
+        </div>
+        <div class="contact-summary-pills" id="contact-summary-pills"></div>
+      </div>
+      <div class="contact-toolbar">
+        <div class="contact-filter-group">
+          <select id="contact-status-filter" class="loc-select" aria-label="تصفية حسب الحالة">
+            <option value="all">كل الحالات</option>
+            <option value="open">مفتوحة (بانتظار الرد)</option>
+            <option value="replied">تم الرد</option>
+            <option value="closed">مغلقة</option>
+          </select>
+          <input id="contact-search" class="loc-search" type="search" placeholder="ابحث بالاسم أو البريد أو الهاتف أو نص الرسالة…">
+        </div>
+        <button id="contact-refresh" class="secondary" type="button">تحديث القائمة</button>
+      </div>
+      <p id="contact-status-msg" role="status"></p>
+      <div class="table-wrap">
+        <table class="contact-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>المرسل</th>
+              <th>التواصل</th>
+              <th>الرسالة</th>
+              <th>الحالة</th>
+              <th>التاريخ</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="contact-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
 <section id="locations" hidden>
       <p id="loc-status" role="status"></p>
       <div id="loc-govs-view">
@@ -298,6 +372,32 @@
     </section>
   </main>
 </div>
+<dialog id="contact-dialog" class="contact-dialog">
+  <div class="dialog-head">
+    <h2>تفاصيل الرسالة والرد</h2>
+    <button id="close-contact-dialog" class="secondary" type="button">إغلاق</button>
+  </div>
+  <div class="contact-dialog-body">
+    <div id="contact-detail"></div>
+    <form id="contact-reply-form" class="contact-reply-form">
+      <div class="contact-reply-row">
+        <label for="contact-reply-status">حالة الرسالة بعد الرد</label>
+        <select id="contact-reply-status">
+          <option value="replied">تم الرد</option>
+          <option value="closed">مغلقة</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="contact-reply-text">رد الإدارة (يصل للمستخدم كإشعار ويظهر داخل التطبيق)</label>
+        <textarea id="contact-reply-text" rows="4" required placeholder="اكتب رد الإدارة هنا بوضوح…"></textarea>
+      </div>
+      <p id="contact-reply-msg" role="status"></p>
+      <div class="config-actions">
+        <button type="submit" class="primary" id="contact-reply-save">إرسال وحفظ الرد</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 <dialog id="gov-dialog" class="loc-dialog">
   <div class="dialog-head"><h2 id="gov-dialog-title">إضافة محافظة</h2><button type="button" id="close-gov-dialog" class="secondary">إغلاق</button></div>
   <form id="gov-form" class="loc-modal-form">
@@ -340,5 +440,5 @@
   <div class="dialog-head"><h2>تفاصيل السجل</h2><button id="close-details" class="secondary">إغلاق</button></div>
   <dl id="details-content"></dl>
 </dialog>
-<script src="/admin/app.js"></script>
+<script src="/admin/app.js?v=3"></script>
 </body></html>

@@ -9,10 +9,12 @@ export interface NotificationParams {
     | 'pledge_update'
     | 'request_fulfilled'
     | 'request_cancelled'
-    | 'new_donation';
+    | 'new_donation'
+    | 'contact_reply';
   bloodType?: string;
   hospitalName?: string;
   donationTitle?: string;
+  replyPreview?: string;
   bagsNeeded?: number;
   actorName?: string;
   urgent?: boolean;
@@ -107,6 +109,15 @@ export function renderNotification(
         body: ar
           ? p.hospitalName + '. افتح تبويب «تبرعات» لمعرفة التفاصيل.'
           : p.hospitalName + '. Open the Donations tab for details.'
+      };
+    case 'contact_reply':
+      return {
+        title: ar ? 'رد على رسالتك' : 'Reply to your message',
+        body:
+          p.replyPreview ||
+          (ar
+            ? 'تم الرد على رسالة اتصل بنا الخاصة بك.'
+            : 'Support replied to your Contact Us message.')
       };
     case 'request_cancelled':
       return {
